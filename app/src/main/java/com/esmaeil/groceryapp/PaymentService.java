@@ -114,4 +114,99 @@ public final class PaymentService {
         });
         return result[0];
     }
+
+    /**
+     * Reverses a posted receipt/payment with a new balanced journal entry.
+     * A payment can be reversed once; the reason is retained in the audit trail.
+     */
+    public Payment reversePayment(String paymentId, String reason) {
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.REVERSE_PAYMENT);
+        if (paymentId == null || paymentId.trim().isEmpty()
+                || reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("مرجع السند وسبب العكس مطلوبان");
+        }
+        final Payment[] result = new Payment[1];
+        database.runInTransaction(() -> {
+            String reversalKey = "PAYMENT_REVERSAL:" + paymentId;
+            Payment previous = database.erpDao().getPaymentByIdempotencyKey(reversalKey);
+            if (previous != null) {
+                result[0] = previous;
+                return;
+            }
+
+            Payment original = database.erpDao().getPayment(paymentId);
+            if (original == null || original.amount <= 0
+                    || !("IN".equals(original.direction) || "OUT".equals(original.direction))
+                    || original.invoiceId == null || original.invoiceId.trim().isEmpty()) {
+                throw new IllegalArgumentException("السند الأصلي غير موجود أو سبق عكسه");
+            }
+            Invoice invoice = database.erpDao().getInvoice(original.invoiceId);
+            if (invoice == null || !"POSTED".equals(invoice.status)
+                    || !original.partnerId.equals(invoice.partnerId)
+                    || !original.currencyCode.equals(invoice.currencyCode)
+                    || invoice.paid < original.amount) {
+                throw new IllegalStateException("لا يمكن عكس السند بسبب تغير رصيد الفاتورة");
+            }
+            if (database.erpDao().countLaterPaymentsForInvoice(
+                    invoice.invoiceId, original.paymentId, original.createdAt) > 0
+                    || database.erpDao().countLaterReturnsForInvoice(
+                    invoice.invoiceId, original.createdAt) > 0) {
+                throw new IllegalStateException("لا يمكن عكس السند لوجود حركة لاحقة على الفاتورة");
+            }
+
+            boolean receipt = "IN".equals(original.direction);
+            if (receipt && database.erpDao().getCashBalance(original.currencyCode) < original.amount) {
+                throw new IllegalStateException("رصيد الصندوق غير كافٍ لعكس سند القبض");
+            }
+            long timestamp = System.currentTimeMillis();
+            String cashAccount = AccountingAccounts.account(database, "system-cash",
+                    "الصندوق", "ASSET", original.currencyCode);
+            String partnerAccount = AccountingAccounts.account(database,
+                    receipt ? "system-receivables" : "system-payables",
+                    receipt ? "ذمم العملاء" : "ذمم الموردين",
+                    receipt ? "ASSET" : "LIABILITY", original.currencyCode);
+            JournalEntry entry = AccountingAccounts.newEntry(database,
+                    "عكس سند " + original.paymentId + " — " + reason.trim(),
+                    "PAYMENT_REVERSAL", original.paymentId, original.amount);
+            JournalLine cashLine = AccountingAccounts.line(entry.entryId, cashAccount, null,
+                    receipt ? 0 : original.amount, receipt ? original.amount : 0);
+            JournalLine partnerLine = AccountingAccounts.line(entry.entryId, partnerAccount,
+                    original.partnerId, receipt ? original.amount : 0, receipt ? 0 : original.amount);
+
+            Payment reversal = new Payment();
+            reversal.paymentId = UUID.randomUUID().toString();
+            reversal.idempotencyKey = reversalKey;
+            reversal.direction = receipt ? "REVERSAL_IN" : "REVERSAL_OUT";
+            reversal.currencyCode = original.currencyCode;
+            reversal.invoiceId = original.invoiceId;
+            reversal.partnerId = original.partnerId;
+            reversal.cashBoxId = original.cashBoxId;
+            reversal.journalEntryId = entry.entryId;
+            reversal.amount = original.amount;
+            reversal.createdAt = timestamp;
+            database.erpDao().insertPayment(reversal);
+
+            CashMovement movement = new CashMovement();
+            movement.movementId = UUID.randomUUID().toString();
+            movement.cashBoxId = original.cashBoxId;
+            movement.referenceType = "PAYMENT_REVERSAL";
+            movement.referenceId = reversal.paymentId;
+            movement.amount = receipt ? -original.amount : original.amount;
+            movement.createdAt = timestamp;
+            database.erpDao().insertCashMovement(movement);
+
+            invoice.paid -= original.amount;
+            invoice.paymentStatus = invoice.paid >= invoice.total - invoice.returnedAmount
+                    ? "PAID" : (invoice.paid > 0 ? "PARTIAL" : "UNPAID");
+            if (database.erpDao().updateInvoice(invoice) != 1) {
+                throw new IllegalStateException("تعذر تحديث رصيد الفاتورة بعد العكس");
+            }
+            AccountingEngine.postLines(database, entry, Arrays.asList(cashLine, partnerLine));
+            AccountingAccounts.audit(database, actor.userId, "REVERSE", "PAYMENT",
+                    original.paymentId, "سبب العكس: " + reason.trim(), timestamp);
+            result[0] = reversal;
+        });
+        return result[0];
+    }
+
 }
