@@ -1041,4 +1041,56 @@ public class RoomPersistenceTest {
         legacyDatabase.getWritableDatabase();
         legacyDatabase.close();
     }
+
+    @Test
+    public void partnerStatementIdentifiesSaudiRiyalAccountsSeparately() {
+        AppDatabase database = openDatabase();
+        try {
+            BusinessPartner customer = new BusinessPartner();
+            customer.partnerId = "statement-sar-customer";
+            customer.name = "عميل الريال السعودي";
+            customer.type = BusinessPartner.TYPE_CUSTOMER;
+            database.erpDao().insertPartner(customer);
+
+            Account receivables = new Account();
+            receivables.accountId = MoneyCurrency.accountId("system-receivables", MoneyCurrency.SAR);
+            receivables.accountName = "ذمم العملاء (SAR)";
+            receivables.accountType = "ASSET";
+            database.accountDao().insertAccount(receivables);
+
+            Account sales = new Account();
+            sales.accountId = MoneyCurrency.accountId("system-sales", MoneyCurrency.SAR);
+            sales.accountName = "المبيعات (SAR)";
+            sales.accountType = "INCOME";
+            database.accountDao().insertAccount(sales);
+
+            database.runInTransaction(() -> {
+                JournalEntry entry = new JournalEntry();
+                entry.entryId = "statement-sar-entry";
+                entry.date = "2026-12-12T11:00:00Z";
+                entry.description = "فاتورة بالريال السعودي";
+                entry.referenceType = "SALE_CREDIT";
+                entry.referenceId = "TEST-SAR-001";
+                entry.totalDebit = 250;
+                entry.totalCredit = 250;
+                entry.isPosted = false;
+                database.accountDao().insertJournalEntry(entry);
+                JournalLine receivableLine = AccountingAccounts.line(entry.entryId,
+                        receivables.accountId, customer.partnerId, 250, 0);
+                JournalLine salesLine = AccountingAccounts.line(entry.entryId,
+                        sales.accountId, null, 0, 250);
+                AccountingEngine.postLines(database, entry,
+                        Arrays.asList(receivableLine, salesLine));
+            });
+
+            List<PartnerStatementRow> rows =
+                    database.erpDao().getPartnerStatementRows(customer.partnerId);
+            assertEquals(1, rows.size());
+            assertEquals("SAR", rows.get(0).currencyCode);
+            assertEquals(250L, rows.get(0).debit);
+            assertEquals("TEST-SAR-001", rows.get(0).referenceId);
+        } finally {
+            database.close();
+        }
+    }
 }

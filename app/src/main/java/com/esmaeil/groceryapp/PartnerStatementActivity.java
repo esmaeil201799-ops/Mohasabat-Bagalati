@@ -53,9 +53,11 @@ public final class PartnerStatementActivity extends AppCompatActivity {
 
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutDirection(ViewGroup.LAYOUT_DIRECTION_RTL);
         scroll.setFillViewport(true);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setLayoutDirection(ViewGroup.LAYOUT_DIRECTION_RTL);
         int padding = (int) (18 * getResources().getDisplayMetrics().density);
         content.setPadding(padding, padding, padding, padding);
 
