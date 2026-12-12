@@ -149,8 +149,7 @@ public final class PaymentService {
             }
             if (database.erpDao().countLaterPaymentsForInvoice(
                     invoice.invoiceId, original.paymentId, original.createdAt) > 0
-                    || database.erpDao().countLaterReturnsForInvoice(
-                    invoice.invoiceId, original.createdAt) > 0) {
+                    || database.erpDao().countReturnsForInvoice(invoice.invoiceId) > 0) {
                 throw new IllegalStateException("لا يمكن عكس السند لوجود حركة لاحقة على الفاتورة");
             }
 
