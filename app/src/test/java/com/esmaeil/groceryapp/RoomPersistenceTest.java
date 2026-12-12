@@ -1292,6 +1292,47 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void settlingCreditInvoiceAsCashPostsFullReceiptAndAuditsReasonAtomically() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner customer = createPartner(database, "credit-to-cash-customer",
+                    BusinessPartner.TYPE_CUSTOMER);
+            Invoice invoice = new Invoice();
+            invoice.invoiceId = "credit-to-cash-invoice";
+            invoice.idempotencyKey = "credit-to-cash-invoice-key";
+            invoice.requestFingerprint = "credit-to-cash-invoice-fingerprint";
+            invoice.type = "SALE_CREDIT";
+            invoice.partnerId = customer.partnerId;
+            invoice.issuedAt = System.currentTimeMillis();
+            invoice.currencyCode = MoneyCurrency.YER;
+            invoice.total = 1250;
+            invoice.status = "POSTED";
+            database.erpDao().insertInvoice(invoice);
+
+            PaymentService service = new PaymentService(database);
+            Payment receipt = service.settleCreditInvoiceAsCash(invoice.invoiceId,
+                    "تحصيل كامل الفاتورة نقداً", "credit-to-cash-receipt-key");
+            Invoice settled = database.erpDao().getInvoice(invoice.invoiceId);
+            assertEquals("SALE_CREDIT", settled.type);
+            assertEquals(1250L, settled.paid);
+            assertEquals("PAID", settled.paymentStatus);
+            assertEquals(1250L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            JournalEntry posted = database.accountDao().getJournalEntry(receipt.journalEntryId);
+            assertNotNull(posted);
+            assertTrue(posted.isPosted);
+            assertEquals(posted.totalDebit, posted.totalCredit);
+            int auditCount = countRows(database, "audit_events");
+            Payment retry = service.settleCreditInvoiceAsCash(invoice.invoiceId,
+                    "تحصيل كامل الفاتورة نقداً", "credit-to-cash-receipt-key");
+            assertEquals(receipt.paymentId, retry.paymentId);
+            assertEquals(auditCount, countRows(database, "audit_events"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void partnerStatementIdentifiesSaudiRiyalAccountsSeparately() {
         AppDatabase database = openDatabase();
         try {

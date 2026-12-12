@@ -11,11 +11,29 @@ public final class PaymentService {
     }
 
     public Payment postCustomerReceipt(String invoiceId, long amount, String idempotencyKey) {
-        return postInvoicePayment(invoiceId, amount, idempotencyKey, true);
+        return postInvoicePayment(invoiceId, amount, idempotencyKey, true, null);
+    }
+
+    /** Settles the entire outstanding credit-sale invoice as a cash receipt, preserving its
+     * original SALE_CREDIT classification and inventory/cost history. */
+    public Payment settleCreditInvoiceAsCash(String invoiceId, String reason, String idempotencyKey) {
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("سبب تسوية الفاتورة الآجلة نقداً مطلوب");
+        }
+        Invoice invoice = database.erpDao().getInvoice(invoiceId);
+        if (invoice == null || !"POSTED".equals(invoice.status)
+                || !"SALE_CREDIT".equals(invoice.type) || invoice.partnerId == null) {
+            throw new IllegalArgumentException("الفاتورة ليست فاتورة بيع آجلة مرحلة لعميل");
+        }
+        long outstanding = invoice.total - invoice.paid - invoice.returnedAmount;
+        if (outstanding <= 0) {
+            throw new IllegalStateException("لا يوجد رصيد مستحق لتسويته نقداً");
+        }
+        return postInvoicePayment(invoiceId, outstanding, idempotencyKey, true, reason.trim());
     }
 
     public Payment postSupplierPayment(String invoiceId, long amount, String idempotencyKey) {
-        return postInvoicePayment(invoiceId, amount, idempotencyKey, false);
+        return postInvoicePayment(invoiceId, amount, idempotencyKey, false, null);
     }
 
     public void setSettlementDiscountEnabled(boolean enabled) {
@@ -80,7 +98,7 @@ public final class PaymentService {
     }
 
     private Payment postInvoicePayment(String invoiceId, long amount, String idempotencyKey,
-                                       boolean receipt) {
+                                       boolean receipt, String creditConversionReason) {
         SessionManager.Permission permission = receipt
                 ? SessionManager.Permission.RECEIVE_PAYMENT
                 : SessionManager.Permission.PAY_SUPPLIER;
@@ -116,6 +134,10 @@ public final class PaymentService {
                 throw new IllegalStateException("أرصدة الفاتورة غير متزنة");
             }
             long outstanding = invoice.total - invoice.paid - invoice.returnedAmount;
+            if (creditConversionReason != null
+                    && (!receipt || !"SALE_CREDIT".equals(invoice.type) || amount != outstanding)) {
+                throw new IllegalStateException("تغير رصيد الفاتورة أو تصنيفها؛ أعد مراجعة التسوية");
+            }
             if (amount > outstanding) {
                 throw new IllegalArgumentException("المبلغ يتجاوز الرصيد المستحق على الفاتورة");
             }
@@ -197,11 +219,13 @@ public final class PaymentService {
             }
             AccountingEngine.postLines(database, entry, postingLines);
             AccountingAccounts.audit(database, actor.userId, "POST", "PAYMENT",
-                    payment.paymentId, receipt
-                            ? (settlementDiscount > 0
-                                    ? "سند قبض مع خصم تسوية 2.5%: " + settlementDiscount
-                                    : "تسجيل سند قبض")
-                            : "تسجيل سند سداد", timestamp);
+                    payment.paymentId, creditConversionReason != null
+                            ? "تسوية كاملة لفاتورة بيع آجلة نقداً. السبب: " + creditConversionReason
+                            : (receipt
+                                    ? (settlementDiscount > 0
+                                            ? "سند قبض مع خصم تسوية 2.5%: " + settlementDiscount
+                                            : "تسجيل سند قبض")
+                                    : "تسجيل سند سداد"), timestamp);
             result[0] = payment;
         });
         return result[0];
