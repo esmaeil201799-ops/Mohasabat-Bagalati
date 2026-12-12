@@ -52,12 +52,6 @@ public final class PaymentService {
         });
     }
 
-    private static long calculateSettlementDiscount(long outstanding) {
-        if (outstanding <= 0) return 0;
-        return java.math.BigInteger.valueOf(outstanding)
-                .multiply(java.math.BigInteger.valueOf(250))
-                .divide(java.math.BigInteger.valueOf(10000)).longValueExact();
-    }
 
     private Payment postInvoicePayment(String invoiceId, long amount, String idempotencyKey,
                                        boolean receipt) {
@@ -107,7 +101,7 @@ public final class PaymentService {
                     "settlement_discount_enabled"))) {
                 try {
                     SessionManager.require(database, SessionManager.Permission.SETTLEMENT_DISCOUNT);
-                    long eligibleDiscount = calculateSettlementDiscount(outstanding);
+                    long eligibleDiscount = SettlementDiscountPolicy.calculate(outstanding);
                     if (eligibleDiscount > 0 && amount == outstanding - eligibleDiscount) {
                         settlementDiscount = eligibleDiscount;
                     }
