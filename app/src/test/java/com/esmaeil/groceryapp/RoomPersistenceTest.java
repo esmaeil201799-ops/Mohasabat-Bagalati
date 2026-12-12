@@ -681,6 +681,25 @@ public class RoomPersistenceTest {
             assertEquals(25L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals(945L, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertBalancedJournal(database, receipt.journalEntryId);
+
+            PaymentService paymentService = new PaymentService(database);
+            Payment reversedSupplierPayment = paymentService.reversePayment(
+                    supplierPayment.paymentId, "تصحيح سند سداد المورد");
+            assertEquals("REVERSAL_OUT", reversedSupplierPayment.direction);
+            assertEquals(30L, database.erpDao().getInvoice(purchase.invoiceId).paid);
+            assertEquals(995L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, reversedSupplierPayment.journalEntryId);
+            assertEquals(reversedSupplierPayment.paymentId,
+                    paymentService.reversePayment(supplierPayment.paymentId,
+                            "إعادة الطلب نفسه").paymentId);
+
+            Payment reversedReceipt = paymentService.reversePayment(
+                    receipt.paymentId, "تصحيح سند قبض العميل");
+            assertEquals("REVERSAL_IN", reversedReceipt.direction);
+            assertEquals(0L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
+            assertEquals("UNPAID", database.erpDao().getInvoice(creditSale.invoiceId).paymentStatus);
+            assertEquals(970L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, reversedReceipt.journalEntryId);
         } finally {
             database.close();
         }
