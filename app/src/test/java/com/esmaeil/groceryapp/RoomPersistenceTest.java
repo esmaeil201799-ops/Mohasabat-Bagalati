@@ -264,10 +264,12 @@ public class RoomPersistenceTest {
             InventoryItem item = database.inventoryDao().getItem("legacy-item");
             assertNotNull(item);
             assertEquals(31L, item.quantity);
+            assertEquals(31_000_000L, item.quantityScaled);
 
             StockMovement movement = database.inventoryDao().getMovementById("legacy-movement");
             assertNotNull(movement);
             assertEquals(-4L, movement.quantityChange);
+            assertEquals(-4_000_000L, movement.quantityChangeScaled);
 
             Cursor journalLines = database.getOpenHelper().getReadableDatabase().query(
                     "SELECT entryId, accountId, partnerId, debit, credit "
@@ -784,6 +786,11 @@ public class RoomPersistenceTest {
             new InventoryService(database).createItem(
                     item, 3, 20, "opening-created-item-once");
             assertEquals(3L, database.inventoryDao().getItem(item.itemId).quantity);
+            assertEquals(3_000_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+            assertEquals(3_000_000L, database.inventoryDao()
+                    .getMovementByReference("opening-created-item-once", "OPENING_STOCK")
+                    .quantityChangeScaled);
             assertEquals(20L, database.inventoryDao().getItem(item.itemId).purchasePriceAverage);
             new InventoryService(database).createItem(
                     item, 3, 20, "opening-created-item-once");
