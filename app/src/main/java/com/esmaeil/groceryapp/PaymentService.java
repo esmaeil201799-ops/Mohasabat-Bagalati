@@ -280,6 +280,7 @@ public final class PaymentService {
             reversal.cashBoxId = original.cashBoxId;
             reversal.journalEntryId = entry.entryId;
             reversal.amount = original.amount;
+            reversal.discount = original.discount;
             reversal.createdAt = timestamp;
             database.erpDao().insertPayment(reversal);
 
@@ -292,15 +293,17 @@ public final class PaymentService {
             movement.createdAt = timestamp;
             database.erpDao().insertCashMovement(movement);
 
-            invoice.paid -= original.amount;
+            invoice.paid -= originalSettledAmount;
             invoice.paymentStatus = invoice.paid >= invoice.total - invoice.returnedAmount
                     ? "PAID" : (invoice.paid > 0 ? "PARTIAL" : "UNPAID");
             if (database.erpDao().updateInvoice(invoice) != 1) {
                 throw new IllegalStateException("تعذر تحديث رصيد الفاتورة بعد العكس");
             }
-            AccountingEngine.postLines(database, entry, Arrays.asList(cashLine, partnerLine));
+            AccountingEngine.postLines(database, entry, reversalLines);
             AccountingAccounts.audit(database, actor.userId, "REVERSE", "PAYMENT",
-                    original.paymentId, "سبب العكس: " + reason.trim(), timestamp);
+                    original.paymentId, "سبب العكس: " + reason.trim()
+                            + (original.discount > 0
+                                    ? "؛ عكس خصم التسوية: " + original.discount : ""), timestamp);
             result[0] = reversal;
         });
         return result[0];
