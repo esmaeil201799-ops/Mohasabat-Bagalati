@@ -3,201 +3,220 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#F5F5F5">
-
-<LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="16dp">
-
-    <!-- رأس التطبيق -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="محاسبة بقالتي"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:textColor="#FFFFFF"
-        android:background="#2E7D32"
-        android:padding="12dp"
-        android:gravity="center"
-        android:layout_marginBottom="16dp"/>
-
-    <!-- مؤشرات الصندوق والمبيعات -->
+    android:background="#F3F7F5"
+    android:layoutDirection="rtl">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginBottom="16dp">
-
+        android:orientation="vertical"
+        android:layoutDirection="rtl"
+        android:padding="16dp">
         <TextView
-            android:id="@+id/tvCashBalance"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="تحصيلات البيع النقدي: غير متاح"
-            android:textSize="16sp"
+            android:text="محاسبة بقالتي"
+            android:textSize="25sp"
             android:textStyle="bold"
-            android:padding="12dp"
-            android:background="#FFFFFF"
+            android:textColor="#FFFFFF"
+            android:background="#174B3D"
+            android:padding="20dp"
             android:gravity="center"
-            android:layout_marginEnd="8dp"/>
-
+            android:layout_marginBottom="8dp" />
         <TextView
-            android:id="@+id/tvTodaySales"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="مبيعات اليوم: غير متاح"
-            android:textSize="16sp"
+            android:text="إدارة المبيعات والمخزون والحسابات من مكان واحد"
+            android:textSize="14sp"
+            android:textColor="#52645D"
+            android:gravity="center"
+            android:paddingBottom="14dp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ملخص اليوم"
+            android:textSize="18sp"
             android:textStyle="bold"
-            android:padding="12dp"
-            android:background="#FFFFFF"
-            android:gravity="center"/>
-    </LinearLayout>
-
-    <!-- حقول إدخال عملية البيع -->
-    <AutoCompleteTextView
-        android:id="@+id/etItemSearch"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="بحث عن صنف (مثال: أرز، سكر)..."
-        android:completionThreshold="1"
-        android:padding="12dp"
-        android:layout_marginBottom="12dp"
-        android:background="#FFFFFF"/>
-
-    <EditText
-        android:id="@+id/etQuantity"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="الكمية المباعة"
-        android:inputType="number"
-        android:padding="12dp"
-        android:layout_marginBottom="16dp"
-        android:background="#FFFFFF"/>
-
-    <Button
-        android:id="@+id/btnAddSaleLine"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="إضافة الصنف إلى الفاتورة"/>
-
-    <TextView
-        android:id="@+id/tvSaleCart"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="لم تُضف أصناف إلى الفاتورة"
-        android:padding="12dp"
-        android:layout_marginBottom="12dp"/>
-
-    <!-- زر تنفيذ البيع -->
-    <Button
-        android:id="@+id/btnExecuteSale"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="بيع نقدي"
-        android:backgroundTint="#2E7D32"
-        android:textColor="#FFFFFF"
-        android:padding="12dp"
-        android:layout_marginBottom="16dp"/>
-
-    <Button
-        android:id="@+id/btnCreditSale"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="بيع آجل"
-        android:backgroundTint="#EF6C00"
-        android:textColor="#FFFFFF"
-        android:layout_marginBottom="8dp"/>
-
-    <Button
-        android:id="@+id/btnManageInventory"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="إدارة الأصناف والمخزون"/>
-
-    <Button
-        android:id="@+id/btnManagePartners"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="إدارة العملاء والموردين"/>
-
-    <Button
-        android:id="@+id/btnPartnerStatements"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="كشوف حساب العملاء والموردين"/>
-
-    <Button
-        android:id="@+id/btnAccountingOperations"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="المشتريات والتحصيلات والمصروفات والمرتجعات"/>
-
-    <Button
-        android:id="@+id/btnManageUsers"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="إنشاء مدير أو كاشير"/>
-
-    <!-- الأزرار الإضافية التي تطابق البرمجة تماماً -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
+            android:textColor="#174B3D"
+            android:paddingBottom="8dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="18dp">
+            <TextView
+                android:id="@+id/tvCashBalance"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="تحصيلات البيع النقدي: غير متاح"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="#174B3D"
+                android:padding="14dp"
+                android:background="#FFFFFF"
+                android:gravity="center"
+                android:layout_marginEnd="6dp" />
+            <TextView
+                android:id="@+id/tvTodaySales"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="مبيعات اليوم: غير متاح"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="#174B3D"
+                android:padding="14dp"
+                android:background="#FFFFFF"
+                android:gravity="center"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="نقطة البيع"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#174B3D"
+            android:paddingBottom="8dp" />
+        <AutoCompleteTextView
+            android:id="@+id/etItemSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="ابحث عن صنف أو امسح الباركود"
+            android:completionThreshold="1"
+            android:padding="14dp"
+            android:layout_marginBottom="8dp"
+            android:background="#FFFFFF" />
+        <EditText
+            android:id="@+id/etQuantity"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="الكمية"
+            android:inputType="number"
+            android:padding="14dp"
+            android:layout_marginBottom="8dp"
+            android:background="#FFFFFF" />
+        <Button
+            android:id="@+id/btnAddSaleLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إضافة الصنف إلى الفاتورة"
+            android:backgroundTint="#DCEBE4"
+            android:textColor="#174B3D" />
+        <TextView
+            android:id="@+id/tvSaleCart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="لم تُضف أصناف إلى الفاتورة"
+            android:textColor="#263A32"
+            android:padding="14dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="8dp"
+            android:background="#FFFFFF" />
+        <Button
+            android:id="@+id/btnExecuteSale"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="بيع نقدي"
+            android:backgroundTint="#1D765A"
+            android:textColor="#FFFFFF"
+            android:padding="12dp" />
+        <Button
+            android:id="@+id/btnCreditSale"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="بيع آجل أو جزئي"
+            android:backgroundTint="#E8A23A"
+            android:textColor="#202820"
+            android:layout_marginBottom="18dp" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إدارة النشاط"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#174B3D"
+            android:paddingBottom="6dp" />
+        <Button
+            android:id="@+id/btnManageInventory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="الأصناف والمخزون" />
+        <Button
+            android:id="@+id/btnManagePartners"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="العملاء والموردون" />
+        <Button
+            android:id="@+id/btnAccountingOperations"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="المشتريات والقبض والصرف والمصروفات والمرتجعات" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="الحسابات والدفاتر"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#174B3D"
+            android:paddingTop="14dp"
+            android:paddingBottom="6dp" />
+        <Button
+            android:id="@+id/btnPartnerStatements"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="كشوف حساب العملاء والموردين" />
+        <Button
+            android:id="@+id/btnAccountBalances"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="دفتر الأستاذ — أرصدة جميع الحسابات (مدين / دائن)"
+            android:backgroundTint="#DCEBE4"
+            android:textColor="#174B3D" />
         <Button
             android:id="@+id/btnPrintStatement"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="سجل الفواتير"
-            android:backgroundTint="#424242"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="8dp"/>
-
+            android:text="سجل الفواتير" />
+        <Button
+            android:id="@+id/btnManageUsers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="المستخدمون والصلاحيات" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="النسخ الاحتياطي والإعدادات"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="#174B3D"
+            android:paddingTop="14dp"
+            android:paddingBottom="6dp" />
+        <Button
+            android:id="@+id/btnRoomBackup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="نسخ احتياطي مشفر واستعادة آمنة" />
         <Button
             android:id="@+id/btnShareReport"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="تصدير الأرشيف القديم المحفوظ"
-            android:backgroundTint="#1976D2"
-            android:textColor="#FFFFFF"/>
+            android:text="تصدير الأرشيف القديم" />
+        <Button
+            android:id="@+id/btnImportLegacy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="استيراد الأرشيف القديم" />
+        <Button
+            android:id="@+id/btnAbout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حول التطبيق" />
+        <Button
+            android:id="@+id/btnLogout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تسجيل الخروج"
+            android:layout_marginTop="8dp" />
     </LinearLayout>
-
-    <Button
-        android:id="@+id/btnImportLegacy"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="استيراد نسخة HTML القديمة (JSON)"
-        android:layout_marginTop="8dp"/>
-
-    <Button
-        android:id="@+id/btnRoomBackup"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="نسخ Room مشفر واستعادة آمنة"
-        android:layout_marginTop="8dp"/>
-
-    <Button
-        android:id="@+id/btnAbout"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
-        android:text="حول التطبيق"
-        android:textColor="#424242"
-        android:backgroundTint="#E0E0E0"
-        android:layout_marginTop="8dp" />
-
-    <Button
-        android:id="@+id/btnLogout"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="تسجيل الخروج"
-        android:layout_marginTop="8dp" />
-
-</LinearLayout>
 </ScrollView>
