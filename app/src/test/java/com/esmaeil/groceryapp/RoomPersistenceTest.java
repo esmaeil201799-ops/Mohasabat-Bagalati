@@ -366,7 +366,7 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void migrationsThroughVersionNinePreserveUserAndAddAccountingFields()
+    public void migrationsThroughVersionTenPreserveUserStockAndAddScaledFields()
             throws IOException {
         createVersionSixDatabase();
         SQLiteDatabase versionSix = SQLiteDatabase.openDatabase(
@@ -375,6 +375,11 @@ public class RoomPersistenceTest {
         versionSix.execSQL("INSERT INTO app_users "
                 + "(userId, username, role, pinSalt, pinVerifier, isActive, createdAt) "
                 + "VALUES ('legacy-user', 'legacy', 'OWNER', X'01', X'02', 1, 123)");
+        versionSix.execSQL("INSERT INTO inventory_items "
+                + "(itemId, itemName, barcode, category, baseUnitId, quantity, "
+                + "purchasePriceAverage, sellingPrice, minStockAlert, expiryDate) "
+                + "VALUES ('scaled-legacy-item', 'Legacy stock', NULL, 'General', "
+                + "NULL, 9, 15, 20, 0, NULL)");
         versionSix.close();
 
         AppDatabase database = AppDatabase.open(context, MIGRATION_DATABASE);
@@ -392,6 +397,18 @@ public class RoomPersistenceTest {
         } finally {
             user.close();
         }
+
+        Cursor inventory = migrated.query("SELECT quantity, quantityScaled, currencyCode "
+                + "FROM inventory_items WHERE itemId = 'scaled-legacy-item'");
+        try {
+            assertTrue(inventory.moveToFirst());
+            assertEquals(9L, inventory.getLong(0));
+            assertEquals(9_000_000L, inventory.getLong(1));
+            assertEquals("YER", inventory.getString(2));
+        } finally {
+            inventory.close();
+        }
+
         Cursor invoiceColumns = migrated.query("PRAGMA table_info(invoices)");
         boolean hasCurrency = false;
         boolean hasReturns = false;
@@ -403,10 +420,27 @@ public class RoomPersistenceTest {
             }
         } finally {
             invoiceColumns.close();
+        }
+        Cursor lineColumns = migrated.query("PRAGMA table_info(invoice_lines)");
+        boolean hasEnteredScaled = false;
+        boolean hasFactorScaled = false;
+        boolean hasBaseScaled = false;
+        try {
+            while (lineColumns.moveToNext()) {
+                String column = lineColumns.getString(1);
+                hasEnteredScaled |= "enteredQuantityScaled".equals(column);
+                hasFactorScaled |= "conversionFactorScaled".equals(column);
+                hasBaseScaled |= "baseQuantityScaled".equals(column);
+            }
+        } finally {
+            lineColumns.close();
             database.close();
         }
         assertTrue(hasCurrency);
         assertTrue(hasReturns);
+        assertTrue(hasEnteredScaled);
+        assertTrue(hasFactorScaled);
+        assertTrue(hasBaseScaled);
     }
 
     @Test
