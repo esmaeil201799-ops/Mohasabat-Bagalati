@@ -1243,6 +1243,55 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void partnerTypeChangeRequiresZeroPostedBalancesAndAuditsReason() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner partner = createPartner(database, "reclassify-empty", BusinessPartner.TYPE_CUSTOMER);
+            int auditBefore = countRows(database, "audit_events");
+            new PartnerTypeService(database).changeType(partner.partnerId,
+                    BusinessPartner.TYPE_SUPPLIER, "تصحيح تصنيف الطرف");
+            assertEquals(BusinessPartner.TYPE_SUPPLIER,
+                    database.erpDao().getPartner(partner.partnerId).type);
+            assertEquals(auditBefore + 1, countRows(database, "audit_events"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void partnerTypeChangeRejectsOutstandingPostedInvoiceWithoutChangingType() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner partner = createPartner(database, "reclassify-open", BusinessPartner.TYPE_CUSTOMER);
+            Invoice invoice = new Invoice();
+            invoice.invoiceId = "reclassify-open-invoice";
+            invoice.idempotencyKey = "reclassify-open-key";
+            invoice.requestFingerprint = "reclassify-open-fingerprint";
+            invoice.type = "SALE_CREDIT";
+            invoice.partnerId = partner.partnerId;
+            invoice.issuedAt = System.currentTimeMillis();
+            invoice.currencyCode = MoneyCurrency.YER;
+            invoice.total = 500;
+            invoice.status = "POSTED";
+            database.erpDao().insertInvoice(invoice);
+            try {
+                new PartnerTypeService(database).changeType(partner.partnerId,
+                        BusinessPartner.TYPE_SUPPLIER, "تصحيح تصنيف الطرف");
+                throw new AssertionError("Expected outstanding invoice guard");
+            } catch (IllegalStateException expected) {
+                assertTrue(expected.getMessage().contains("فواتير"));
+            }
+            assertEquals(BusinessPartner.TYPE_CUSTOMER,
+                    database.erpDao().getPartner(partner.partnerId).type);
+            assertEquals(0, countRows(database, "audit_events"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void partnerStatementIdentifiesSaudiRiyalAccountsSeparately() {
         AppDatabase database = openDatabase();
         try {

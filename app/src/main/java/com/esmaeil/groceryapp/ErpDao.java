@@ -43,6 +43,18 @@ public interface ErpDao {
             + "WHERE partnerId = :partnerId AND isActive = 1")
     int softDeletePartner(String partnerId);
 
+    @Query("SELECT CASE WHEN a.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END "
+            + "FROM journal_lines jl INNER JOIN journal_entries je ON je.entryId = jl.entryId "
+            + "INNER JOIN accounts a ON a.accountId = jl.accountId "
+            + "WHERE jl.partnerId = :partnerId AND je.isPosted = 1 "
+            + "GROUP BY CASE WHEN a.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END "
+            + "HAVING SUM(jl.debit - jl.credit) != 0")
+    List<String> getPartnerCurrenciesWithNonZeroPostedBalance(String partnerId);
+
+    @Query("SELECT COUNT(*) FROM invoices WHERE partnerId = :partnerId "
+            + "AND status = 'POSTED' AND total > paid + returnedAmount")
+    int countOpenPostedPartnerInvoices(String partnerId);
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertCashBox(CashBox cashBox);
 
