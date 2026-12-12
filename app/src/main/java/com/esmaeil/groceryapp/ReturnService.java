@@ -97,6 +97,10 @@ public final class ReturnService {
                 returnLine.originalLineId = originalLine.lineId;
                 returnLine.itemId = originalLine.itemId;
                 returnLine.quantity = request.quantity;
+                returnLine.enteredQuantityScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(request.quantity));
+                returnLine.conversionFactorScaled = QuantityMath.SCALE;
+                returnLine.baseQuantityScaled = returnLine.enteredQuantityScaled;
                 returnLine.unitPrice = originalLine.unitPrice;
                 returnLine.transportPerUnit = originalLine.transportPerUnit;
                 returnLine.costAtPosting = originalLine.costAtPosting;
@@ -108,6 +112,8 @@ public final class ReturnService {
                     long oldValue = FinancialMath.multiply(
                             item.quantity, item.purchasePriceAverage);
                     long newQuantity = FinancialMath.add(item.quantity, request.quantity);
+                    long newQuantityScaled = Math.addExact(item.quantityScaled,
+                            QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity)));
                     long newAverage = InventoryEngine.calculateNewWeightedAverage(
                             item.quantity, item.purchasePriceAverage, request.quantity,
                             originalLine.costAtPosting, 0);
@@ -115,7 +121,7 @@ public final class ReturnService {
                     long increase = newValue - oldValue;
                     inventoryValueChange = FinancialMath.add(inventoryValueChange, increase);
                     if (database.inventoryDao().updateStockAndAverageCost(
-                            item.itemId, newQuantity, newAverage) != 1) {
+                            item.itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
                         throw new IllegalStateException("تعذر إعادة الصنف إلى المخزون");
                     }
                     StockMovement movement = stockMovement(item, request.quantity,
@@ -129,12 +135,14 @@ public final class ReturnService {
                     long oldValue = FinancialMath.multiply(
                             item.quantity, item.purchasePriceAverage);
                     long newQuantity = item.quantity - request.quantity;
+                    long newQuantityScaled = Math.subtractExact(item.quantityScaled,
+                            QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity)));
                     long newAverage = newQuantity == 0 ? 0 : item.purchasePriceAverage;
                     long newValue = FinancialMath.multiply(newQuantity, newAverage);
                     inventoryValueChange = FinancialMath.add(
                             inventoryValueChange, oldValue - newValue);
                     if (database.inventoryDao().updateStockAndAverageCost(
-                            item.itemId, newQuantity, newAverage) != 1) {
+                            item.itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
                         throw new IllegalStateException("تعذر خصم الصنف المرتجع للمورد");
                     }
                     StockMovement movement = stockMovement(item, -request.quantity,
@@ -298,6 +306,9 @@ public final class ReturnService {
         movement.itemId = item.itemId;
         movement.movementType = "SALE_RETURN";
         movement.quantityChange = quantity;
+        movement.quantityChangeScaled = Math.multiplyExact(
+                QuantityMath.toScaled(java.math.BigDecimal.valueOf(Math.abs(quantity))),
+                quantity < 0 ? -1 : 1);
         movement.costAtTheTime = item.purchasePriceAverage;
         movement.currencyCode = currency;
         movement.date = AppDateTime.formatUtc(timestamp);
