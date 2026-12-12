@@ -24,7 +24,6 @@ public final class PartnerStatementActivity extends AppCompatActivity {
     private final List<BusinessPartner> partners = new ArrayList<>();
     private Spinner partnerPicker;
     private TextView statementText;
-    private boolean loadingPartners;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,7 +82,6 @@ public final class PartnerStatementActivity extends AppCompatActivity {
     }
 
     private void showPartners(List<BusinessPartner> loaded) {
-        loadingPartners = true;
         partners.clear();
         partners.addAll(loaded);
         ArrayList<String> labels = new ArrayList<>();
@@ -109,7 +107,6 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                 statementText.setText("اختر عميلاً أو مورداً لعرض حركات حسابه.");
             }
         });
-        loadingPartners = false;
         if (partners.isEmpty()) {
             statementText.setText("لا يوجد عملاء أو موردون نشطون لعرض كشوف حساباتهم.");
         }
@@ -189,7 +186,9 @@ public final class PartnerStatementActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        databaseExecutor.execute(database::close);
+        if (database != null) {
+            databaseExecutor.execute(database::close);
+        }
         databaseExecutor.shutdown();
         super.onDestroy();
     }
