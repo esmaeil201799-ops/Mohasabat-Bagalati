@@ -85,7 +85,8 @@ public final class SaleService {
                             "الصنف غير موجود أو عملته لا تطابق عملة البيع");
                 }
                 if (item.sellingPrice <= 0 || item.purchasePriceAverage < 0
-                        || item.quantity < line.quantity) {
+                        || item.quantity < line.quantity
+                        || item.quantityScaled < QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity))) {
                     throw new IllegalStateException(
                             "السعر غير صالح أو الكمية المتاحة غير كافية للصنف " + item.itemName);
                 }
@@ -166,12 +167,17 @@ public final class SaleService {
                 line.invoiceId = invoiceId;
                 line.itemId = item.itemId;
                 line.quantity = request.quantity;
+                line.enteredQuantityScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(request.quantity));
+                line.conversionFactorScaled = QuantityMath.SCALE;
+                line.baseQuantityScaled = line.enteredQuantityScaled;
                 line.unitPrice = item.sellingPrice;
                 line.costAtPosting = item.purchasePriceAverage;
                 line.lineTotal = FinancialMath.multiply(item.sellingPrice, request.quantity);
                 invoiceLines.add(line);
 
-                if (database.inventoryDao().decreaseStock(item.itemId, request.quantity) != 1) {
+                if (database.inventoryDao().decreaseStock(item.itemId, request.quantity,
+                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity))) != 1) {
                     throw new IllegalStateException(
                             "تغير المخزون أثناء البيع؛ لم تُحفظ الفاتورة");
                 }
@@ -181,6 +187,8 @@ public final class SaleService {
                 movement.referenceId = invoiceId;
                 movement.movementType = "SALE";
                 movement.quantityChange = -request.quantity;
+                movement.quantityChangeScaled = -QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(request.quantity));
                 movement.costAtTheTime = item.purchasePriceAverage;
                 movement.currencyCode = currencyCode;
                 movement.date = AppDateTime.formatUtc(timestamp);
