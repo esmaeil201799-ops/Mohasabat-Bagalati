@@ -87,7 +87,10 @@ public final class OwnerWithdrawalService {
                 return;
             }
             InventoryItem item = database.inventoryDao().getItem(itemId);
+            long quantityScaled = QuantityMath.toScaled(
+                    java.math.BigDecimal.valueOf(quantity));
             if (item == null || !item.isActive || item.quantity < quantity
+                    || item.quantityScaled < quantityScaled
                     || item.purchasePriceAverage <= 0) {
                 throw new IllegalStateException("الصنف غير موجود أو المخزون غير كافٍ");
             }
@@ -100,7 +103,7 @@ public final class OwnerWithdrawalService {
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "مسحوبات مالك عينية " + item.itemName,
                     "OWNER_WITHDRAWAL", idempotencyKey, amount);
-            if (database.inventoryDao().decreaseStock(itemId, quantity) != 1) {
+            if (database.inventoryDao().decreaseStock(itemId, quantity, quantityScaled) != 1) {
                 throw new IllegalStateException("تغير المخزون؛ لم يُعتمد المسحوب");
             }
             OwnerWithdrawal withdrawal = new OwnerWithdrawal();
@@ -121,6 +124,7 @@ public final class OwnerWithdrawalService {
             movement.referenceId = withdrawal.withdrawalId;
             movement.movementType = "OWNER_WITHDRAWAL";
             movement.quantityChange = -quantity;
+            movement.quantityChangeScaled = -quantityScaled;
             movement.costAtTheTime = item.purchasePriceAverage;
             movement.currencyCode = currencyCode;
             movement.date = AppDateTime.formatUtc(timestamp);
