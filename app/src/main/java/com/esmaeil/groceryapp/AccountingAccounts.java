@@ -11,9 +11,15 @@ final class AccountingAccounts {
         if (database.accountDao().getAccount(accountId) == null) {
             Account account = new Account();
             account.accountId = accountId;
-            account.accountName = name + " (" + currencyCode + ")";
+            account.accountName = name + " — " + MoneyCurrency.displayName(currencyCode);
             account.accountType = type;
             database.accountDao().insertAccountIfMissing(account);
+        } else {
+            // Refresh deterministic system-account labels without touching balances or entries.
+            String localizedName = name + " — " + MoneyCurrency.displayName(currencyCode);
+            if (!localizedName.equals(account.accountName)) {
+                database.accountDao().updateAccountName(accountId, localizedName);
+            }
         }
         return accountId;
     }
@@ -34,7 +40,7 @@ final class AccountingAccounts {
         }
         CashBox created = new CashBox();
         created.cashBoxId = id;
-        created.name = "الصندوق الرئيسي - " + currencyCode;
+        created.name = "الصندوق الرئيسي — " + MoneyCurrency.displayName(currencyCode);
         created.currencyCode = currencyCode;
         created.createdAt = timestamp;
         database.erpDao().insertCashBox(created);

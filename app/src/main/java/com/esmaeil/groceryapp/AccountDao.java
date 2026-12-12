@@ -21,6 +21,9 @@ public interface AccountDao {
     @Query("SELECT * FROM accounts WHERE accountId = :accountId LIMIT 1")
     Account getAccount(String accountId);
 
+    @Query("UPDATE accounts SET accountName = :accountName WHERE accountId = :accountId")
+    int updateAccountName(String accountId, String accountName);
+
     @Insert
     void insertJournalEntry(JournalEntry entry);
 

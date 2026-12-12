@@ -125,7 +125,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         }
         StringBuilder totalText = new StringBuilder("إجماليات دفتر الأستاذ حسب العملة:\n");
         for (Map.Entry<String, long[]> entry : sums.entrySet()) {
-            totalText.append(entry.getKey()).append(" — مدين: ")
+            totalText.append(MoneyCurrency.displayName(entry.getKey())).append(" — مدين: ")
                     .append(entry.getValue()[0]).append(" | دائن: ")
                     .append(entry.getValue()[1]).append(" | الفرق: ")
                     .append(entry.getValue()[0] - entry.getValue()[1]).append('\n');
@@ -137,7 +137,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
     private void addAccountRow(AccountBalanceRow row) {
         LinearLayout line = rowContainer(false);
         addCell(line, row.accountName == null ? row.accountId : row.accountName, 2.1f);
-        addCell(line, row.currencyCode, 0.8f);
+        addCell(line, MoneyCurrency.displayName(row.currencyCode), 0.8f);
         addCell(line, Long.toString(row.totalDebit), 1.2f);
         addCell(line, Long.toString(row.totalCredit), 1.2f);
         long net = row.netDebit();
@@ -187,7 +187,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
                         database.accountDao().getPostedAccountLedger(account.accountId);
                 StringBuilder text = new StringBuilder();
                 text.append("الحساب: ").append(account.accountName).append('\n')
-                        .append("العملة: ").append(account.currencyCode).append("\n\n");
+                        .append("العملة: ").append(MoneyCurrency.displayName(account.currencyCode)).append("\n\n");
                 long debit = 0;
                 long credit = 0;
                 for (AccountLedgerRow row : rows) {
@@ -198,7 +198,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
                             .append("المرجع: ").append(row.referenceType == null ? "—" : row.referenceType)
                             .append(" / ").append(row.referenceId == null ? "—" : row.referenceId).append('\n')
                             .append("مدين: ").append(row.debit).append(" | دائن: ")
-                            .append(row.credit).append(' ').append(account.currencyCode).append("\n\n");
+                            .append(row.credit).append(' ').append(MoneyCurrency.displayName(account.currencyCode)).append("\n\n");
                 }
                 long net = debit - credit;
                 text.append("الإجمالي — مدين: ").append(debit)

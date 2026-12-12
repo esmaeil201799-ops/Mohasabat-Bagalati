@@ -133,6 +133,29 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void systemAccountNamesUseArabicCurrencyAndRefreshLegacyLabelsWithoutChangingBalances() {
+        AppDatabase database = openDatabase();
+        try {
+            Account legacy = new Account();
+            legacy.accountId = MoneyCurrency.accountId("system-cash", MoneyCurrency.SAR);
+            legacy.accountName = "الصندوق (SAR)";
+            legacy.accountType = "ASSET";
+            legacy.balance = 987654L;
+            database.accountDao().insertAccount(legacy);
+
+            String id = AccountingAccounts.account(database, "system-cash",
+                    "الصندوق", "ASSET", MoneyCurrency.SAR);
+
+            Account refreshed = database.accountDao().getAccount(id);
+            assertEquals("الصندوق — الريال السعودي", refreshed.accountName);
+            assertEquals(987654L, refreshed.balance);
+            assertEquals("الريال اليمني", MoneyCurrency.displayName(MoneyCurrency.YER));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void partnerStatementShowsOnlyPostedLinesAndKeepsSourceReference() {
         AppDatabase database = openDatabase();
         try {

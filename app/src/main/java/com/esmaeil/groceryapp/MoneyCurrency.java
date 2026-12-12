@@ -11,9 +11,14 @@ final class MoneyCurrency {
 
     static String requireSupported(String currencyCode) {
         if (!YER.equals(currencyCode) && !SAR.equals(currencyCode)) {
-            throw new IllegalArgumentException("العملة غير مدعومة؛ اختر YER أو SAR");
+            throw new IllegalArgumentException("العملة غير مدعومة؛ اختر الريال اليمني أو الريال السعودي");
         }
         return currencyCode;
+    }
+
+    static String displayName(String currencyCode) {
+        requireSupported(currencyCode);
+        return YER.equals(currencyCode) ? "الريال اليمني" : "الريال السعودي";
     }
 
     static List<String> all() {
