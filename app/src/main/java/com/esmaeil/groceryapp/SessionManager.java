@@ -73,7 +73,7 @@ final class SessionManager {
         return hasSession() ? authenticatedUserId : null;
     }
 
-    static boolean isAllowed(String role, Permission permission) {
+    private static boolean isAllowed(String role, Permission permission) {
         if (AppUser.ROLE_OWNER.equals(role)) {
             return true;
         }
@@ -81,21 +81,6 @@ final class SessionManager {
             return permission != Permission.MANAGE_USERS
                     && permission != Permission.MANAGE_BACKUPS
                     && permission != Permission.POST_WITHDRAWAL;
-        }
-        if (AppUser.ROLE_ACCOUNTANT.equals(role)) {
-            return permission == Permission.MANAGE_PARTNERS
-                    || permission == Permission.POST_PURCHASE
-                    || permission == Permission.RECEIVE_PAYMENT
-                    || permission == Permission.PAY_SUPPLIER
-                    || permission == Permission.POST_EXPENSE
-                    || permission == Permission.POST_RETURN
-                    || permission == Permission.VIEW_FINANCIAL_REPORTS;
-        }
-        if (AppUser.ROLE_SALES.equals(role)) {
-            return permission == Permission.POST_SALE;
-        }
-        if (AppUser.ROLE_INVENTORY.equals(role)) {
-            return permission == Permission.MANAGE_INVENTORY;
         }
         return AppUser.ROLE_CASHIER.equals(role)
                 && (permission == Permission.POST_SALE

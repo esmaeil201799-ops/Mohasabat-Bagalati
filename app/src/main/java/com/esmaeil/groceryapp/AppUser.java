@@ -11,9 +11,6 @@ public class AppUser {
     public static final String ROLE_OWNER = "OWNER";
     public static final String ROLE_MANAGER = "MANAGER";
     public static final String ROLE_CASHIER = "CASHIER";
-    public static final String ROLE_ACCOUNTANT = "ACCOUNTANT";
-    public static final String ROLE_SALES = "SALES";
-    public static final String ROLE_INVENTORY = "INVENTORY";
 
     @PrimaryKey
     @NonNull

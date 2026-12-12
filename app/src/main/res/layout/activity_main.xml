@@ -131,6 +131,12 @@
         android:text="كشوف حساب العملاء والموردين"/>
 
     <Button
+        android:id="@+id/btnAccountBalances"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="دفتر الأستاذ — أرصدة كل الحسابات (مدين / دائن)"/>
+
+    <Button
         android:id="@+id/btnAccountingOperations"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

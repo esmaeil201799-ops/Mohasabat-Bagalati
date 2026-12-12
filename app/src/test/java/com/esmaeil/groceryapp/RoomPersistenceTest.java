@@ -187,6 +187,70 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void accountBalancesAreCalculatedFromPostedJournalLinesOnly() {
+        AppDatabase database = openDatabase();
+        try {
+            Account cash = new Account();
+            cash.accountId = "ledger-cash-YER";
+            cash.accountName = "الصندوق";
+            cash.accountType = "ASSET";
+            database.accountDao().insertAccount(cash);
+            Account sales = new Account();
+            sales.accountId = "ledger-sales-YER";
+            sales.accountName = "المبيعات";
+            sales.accountType = "INCOME";
+            database.accountDao().insertAccount(sales);
+            database.runInTransaction(() -> {
+                JournalEntry posted = new JournalEntry();
+                posted.entryId = "ledger-posted-entry";
+                posted.date = "2026-12-12T11:00:00Z";
+                posted.description = "اختبار قيد مرحّل";
+                posted.referenceType = "TEST";
+                posted.referenceId = "LEDGER-POSTED";
+                posted.totalDebit = 900;
+                posted.totalCredit = 900;
+                posted.isPosted = false;
+                database.accountDao().insertJournalEntry(posted);
+                AccountingEngine.postLines(database, posted, Arrays.asList(
+                        AccountingAccounts.line(posted.entryId, cash.accountId, null, 900, 0),
+                        AccountingAccounts.line(posted.entryId, sales.accountId, null, 0, 900)));
+                JournalEntry draft = new JournalEntry();
+                draft.entryId = "ledger-unposted-entry";
+                draft.date = "2026-12-12T12:00:00Z";
+                draft.description = "اختبار قيد غير مرحّل";
+                draft.referenceType = "TEST";
+                draft.referenceId = "LEDGER-DRAFT";
+                draft.totalDebit = 700;
+                draft.totalCredit = 700;
+                draft.isPosted = false;
+                database.accountDao().insertJournalEntry(draft);
+                database.accountDao().insertJournalLines(Arrays.asList(
+                        AccountingAccounts.line(draft.entryId, cash.accountId, null, 700, 0),
+                        AccountingAccounts.line(draft.entryId, sales.accountId, null, 0, 700)));
+            });
+            List<AccountBalanceRow> rows = database.accountDao().getPostedAccountBalances();
+            AccountBalanceRow cashRow = null;
+            AccountBalanceRow salesRow = null;
+            for (AccountBalanceRow row : rows) {
+                if (cash.accountId.equals(row.accountId)) cashRow = row;
+                if (sales.accountId.equals(row.accountId)) salesRow = row;
+            }
+            assertNotNull(cashRow);
+            assertNotNull(salesRow);
+            assertEquals(900L, cashRow.totalDebit);
+            assertEquals(0L, cashRow.totalCredit);
+            assertEquals(0L, salesRow.totalDebit);
+            assertEquals(900L, salesRow.totalCredit);
+            assertEquals("YER", cashRow.currencyCode);
+            assertEquals(1, database.accountDao().getPostedAccountLedger(cash.accountId).size());
+            assertEquals("LEDGER-POSTED",
+                    database.accountDao().getPostedAccountLedger(cash.accountId).get(0).referenceId);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void migrationFromVersionFourPreservesInventoryAndJournalData() {
         createVersionFourDatabase();
 
