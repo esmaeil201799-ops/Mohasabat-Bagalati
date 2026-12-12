@@ -15,11 +15,13 @@ public class SessionManagerPermissionTest {
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_MANAGER, SessionManager.Permission.MANAGE_BACKUPS));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_MANAGER, SessionManager.Permission.POST_WITHDRAWAL));
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_MANAGER, SessionManager.Permission.POST_PURCHASE));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_MANAGER, SessionManager.Permission.REVERSE_PAYMENT));
     }
 
     @Test public void accountantCanPerformAccountingButNotAdministrationOrStockControl() {
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.POST_PURCHASE));
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.PAY_SUPPLIER));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.REVERSE_PAYMENT));
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.MANAGE_USERS));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT, SessionManager.Permission.MANAGE_BACKUPS));
@@ -30,6 +32,7 @@ public class SessionManagerPermissionTest {
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_CASHIER, SessionManager.Permission.POST_SALE));
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_CASHIER, SessionManager.Permission.RECEIVE_PAYMENT));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER, SessionManager.Permission.PAY_SUPPLIER));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER, SessionManager.Permission.REVERSE_PAYMENT));
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_SALES, SessionManager.Permission.POST_SALE));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_SALES, SessionManager.Permission.RECEIVE_PAYMENT));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_SALES, SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
