@@ -634,6 +634,12 @@ public class RoomPersistenceTest {
                     20, 0, MoneyCurrency.YER, "purchase-return-source");
             InvoiceLine purchasedLine = database.erpDao()
                     .getInvoiceLines(purchase.invoiceId).get(0);
+            assertEquals(2_000_000L, purchasedLine.enteredQuantityScaled);
+            assertEquals(2_000_000L, purchasedLine.baseQuantityScaled);
+            assertEquals(2_000_000L, database.inventoryDao()
+                    .getItem("purchase-return-item").quantityScaled);
+            assertEquals(2_000_000L, database.inventoryDao()
+                    .getMovementByReference(purchase.invoiceId, "PURCHASE").quantityChangeScaled);
 
             Invoice returned = new ReturnService(database).returnPurchase(
                     purchase.invoiceId,
@@ -645,6 +651,11 @@ public class RoomPersistenceTest {
             assertEquals(60L, returned.total);
             assertEquals(1L, database.inventoryDao()
                     .getItem("purchase-return-item").quantity);
+            assertEquals(1_000_000L, database.inventoryDao()
+                    .getItem("purchase-return-item").quantityScaled);
+            assertEquals(-1_000_000L, database.inventoryDao()
+                    .getMovementByReference(returned.invoiceId, "PURCHASE_RETURN")
+                    .quantityChangeScaled);
             assertEquals(60L, database.inventoryDao()
                     .getItem("purchase-return-item").purchasePriceAverage);
             assertEquals(60L, database.erpDao().getInvoice(purchase.invoiceId).returnedAmount);
