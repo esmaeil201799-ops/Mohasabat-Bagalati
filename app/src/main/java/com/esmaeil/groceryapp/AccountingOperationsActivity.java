@@ -307,22 +307,22 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                         eligible.add(invoice);
                     }
                 }
+                String[] labels = new String[eligible.size()];
+                for (int i = 0; i < eligible.size(); i++) {
+                    Invoice invoice = eligible.get(i);
+                    BusinessPartner partner = database.erpDao().getPartner(invoice.partnerId);
+                    String partnerName = partner == null ? "عميل غير معروف" : partner.name;
+                    labels[i] = partnerName + " — المتبقي "
+                            + (invoice.total - invoice.paid - invoice.returnedAmount)
+                            + " " + (MoneyCurrency.YER.equals(invoice.currencyCode)
+                                    ? "ريال يمني" : "ريال سعودي")
+                            + " — " + invoice.invoiceId.substring(0,
+                                    Math.min(8, invoice.invoiceId.length()));
+                }
                 runOnUiThread(() -> {
                     if (eligible.isEmpty()) {
                         showMessage("لا توجد فواتير بيع آجلة مستحقة للتسوية النقدية");
                         return;
-                    }
-                    String[] labels = new String[eligible.size()];
-                    for (int i = 0; i < eligible.size(); i++) {
-                        Invoice invoice = eligible.get(i);
-                        BusinessPartner partner = database.erpDao().getPartner(invoice.partnerId);
-                        String partnerName = partner == null ? "عميل غير معروف" : partner.name;
-                        labels[i] = partnerName + " — المتبقي "
-                                + (invoice.total - invoice.paid - invoice.returnedAmount)
-                                + " " + (MoneyCurrency.YER.equals(invoice.currencyCode)
-                                        ? "ريال يمني" : "ريال سعودي")
-                                + " — " + invoice.invoiceId.substring(0,
-                                        Math.min(8, invoice.invoiceId.length()));
                     }
                     new AlertDialog.Builder(this)
                             .setTitle("تسوية فاتورة آجلة نقداً")
