@@ -41,7 +41,21 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                 List<BusinessPartner> suppliers = database.erpDao().getSuppliers();
                 ArrayList<BusinessPartner> all = new ArrayList<>(customers);
                 all.addAll(suppliers);
-                runOnUiThread(() -> showPartners(all));
+                String requestedPartnerId = getIntent().getStringExtra("partnerId");
+                int selectedIndex = -1;
+                if (requestedPartnerId != null) {
+                    for (int i = 0; i < all.size(); i++) {
+                        if (requestedPartnerId.equals(all.get(i).partnerId)) {
+                            selectedIndex = i;
+                            break;
+                        }
+                    }
+                }
+                final int initialSelection = selectedIndex;
+                runOnUiThread(() -> {
+                    showPartners(all);
+                    if (initialSelection >= 0) partnerPicker.setSelection(initialSelection);
+                });
             } catch (RuntimeException exception) {
                 runOnUiThread(() -> {
                     showMessage("تعذر فتح كشوف الحساب: " + safeMessage(exception));
