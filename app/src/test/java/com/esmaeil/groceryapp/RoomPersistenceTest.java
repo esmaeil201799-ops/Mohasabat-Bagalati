@@ -96,6 +96,7 @@ public class RoomPersistenceTest {
             item.itemName = "Persistence test item";
             item.barcode = "persistence-test-barcode";
             item.quantity = 17;
+            item.quantityScaled = 17_000_000L;
             item.purchasePriceAverage = 125;
             item.sellingPrice = 175;
             database.inventoryDao().insertItem(item);
@@ -528,6 +529,13 @@ public class RoomPersistenceTest {
                     "cash-sale-item", 2, false, null, cashKey);
             assertEquals(cashInvoice.invoiceId, repeated.invoiceId);
             assertEquals(2L, database.inventoryDao().getItem("cash-sale-item").quantity);
+            assertEquals(2_000_000L,
+                    database.inventoryDao().getItem("cash-sale-item").quantityScaled);
+            InvoiceLine soldScaledLine = database.erpDao().getInvoiceLines(cashInvoice.invoiceId).get(0);
+            assertEquals(2_000_000L, soldScaledLine.enteredQuantityScaled);
+            assertEquals(2_000_000L, soldScaledLine.baseQuantityScaled);
+            assertEquals(-2_000_000L, database.inventoryDao()
+                    .getMovementByReference(cashInvoice.invoiceId, "SALE").quantityChangeScaled);
             assertEquals(1, countRows(database, "invoices"));
             boolean keyConflict = false;
             try {
@@ -575,6 +583,13 @@ public class RoomPersistenceTest {
             assertEquals(sale.invoiceId, returned.originalInvoiceId);
             assertEquals(100L, returned.total);
             assertEquals(3L, database.inventoryDao().getItem("sale-return-item").quantity);
+            assertEquals(3_000_000L,
+                    database.inventoryDao().getItem("sale-return-item").quantityScaled);
+            InvoiceLine returnedScaledLine =
+                    database.erpDao().getInvoiceLines(returned.invoiceId).get(0);
+            assertEquals(1_000_000L, returnedScaledLine.baseQuantityScaled);
+            assertEquals(1_000_000L, database.inventoryDao()
+                    .getMovementByReference(returned.invoiceId, "SALE_RETURN").quantityChangeScaled);
             assertEquals(50L, database.inventoryDao()
                     .getItem("sale-return-item").purchasePriceAverage);
             assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
@@ -1009,6 +1024,7 @@ public class RoomPersistenceTest {
         item.itemId = id;
         item.itemName = id;
         item.quantity = quantity;
+        item.quantityScaled = QuantityMath.toScaled(java.math.BigDecimal.valueOf(quantity));
         item.purchasePriceAverage = cost;
         item.sellingPrice = sellingPrice;
         database.inventoryDao().insertItem(item);
