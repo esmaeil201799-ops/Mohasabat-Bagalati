@@ -156,6 +156,7 @@ public final class PaymentService {
             payment.cashBoxId = cashBox.cashBoxId;
             payment.journalEntryId = entryId;
             payment.amount = amount;
+            payment.discount = settlementDiscount;
             payment.createdAt = timestamp;
             database.erpDao().insertPayment(payment);
 
@@ -168,15 +169,19 @@ public final class PaymentService {
             movement.createdAt = timestamp;
             database.erpDao().insertCashMovement(movement);
 
-            invoice.paid = FinancialMath.add(invoice.paid, amount);
+            invoice.paid = FinancialMath.add(invoice.paid, settledAmount);
             invoice.paymentStatus = invoice.paid >= invoice.total - invoice.returnedAmount
                     ? "PAID" : "PARTIAL";
             if (database.erpDao().updateInvoice(invoice) != 1) {
                 throw new IllegalStateException("تعذر تحديث رصيد الفاتورة");
             }
-            AccountingEngine.postLines(database, entry, Arrays.asList(cashLine, partnerLine));
+            AccountingEngine.postLines(database, entry, postingLines);
             AccountingAccounts.audit(database, actor.userId, "POST", "PAYMENT",
-                    payment.paymentId, receipt ? "تسجيل سند قبض" : "تسجيل سند سداد", timestamp);
+                    payment.paymentId, receipt
+                            ? (settlementDiscount > 0
+                                    ? "سند قبض مع خصم تسوية 2.5%: " + settlementDiscount
+                                    : "تسجيل سند قبض")
+                            : "تسجيل سند سداد", timestamp);
             result[0] = payment;
         });
         return result[0];
