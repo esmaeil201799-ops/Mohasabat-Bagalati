@@ -99,6 +99,23 @@ public final class PaymentService {
             if (amount > outstanding) {
                 throw new IllegalArgumentException("المبلغ يتجاوز الرصيد المستحق على الفاتورة");
             }
+            long settlementDiscount = 0;
+            boolean customerCredit = receipt && invoice.partnerId != null
+                    && ("SALE_CREDIT".equals(invoice.type)
+                    || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type));
+            if (customerCredit && "true".equals(database.erpDao().getSetting(
+                    "settlement_discount_enabled"))) {
+                try {
+                    SessionManager.require(database, SessionManager.Permission.SETTLEMENT_DISCOUNT);
+                    long eligibleDiscount = calculateSettlementDiscount(outstanding);
+                    if (eligibleDiscount > 0 && amount == outstanding - eligibleDiscount) {
+                        settlementDiscount = eligibleDiscount;
+                    }
+                } catch (SecurityException ignored) {
+                    // No explicit grant: keep this as an ordinary payment without discount.
+                }
+            }
+            long settledAmount = FinancialMath.add(amount, settlementDiscount);
             long timestamp = System.currentTimeMillis();
             if (!receipt && database.erpDao().getCashBalance(invoice.currencyCode) < amount) {
                 throw new IllegalStateException("رصيد الصندوق غير كافٍ للسداد");
