@@ -115,7 +115,11 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         Map<String, long[]> sums = new LinkedHashMap<>();
         for (AccountBalanceRow row : rows) {
             addAccountRow(row);
-            long[] values = sums.computeIfAbsent(row.currencyCode, ignored -> new long[2]);
+            long[] values = sums.get(row.currencyCode);
+            if (values == null) {
+                values = new long[2];
+                sums.put(row.currencyCode, values);
+            }
             values[0] = FinancialMath.add(values[0], row.totalDebit);
             values[1] = FinancialMath.add(values[1], row.totalCredit);
         }
