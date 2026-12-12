@@ -8,8 +8,9 @@ final class AccountingAccounts {
     static String account(AppDatabase database, String baseId, String name,
                           String type, String currencyCode) {
         String accountId = MoneyCurrency.accountId(baseId, currencyCode);
-        if (database.accountDao().getAccount(accountId) == null) {
-            Account account = new Account();
+        Account account = database.accountDao().getAccount(accountId);
+        if (account == null) {
+            account = new Account();
             account.accountId = accountId;
             account.accountName = name + " — " + MoneyCurrency.displayName(currencyCode);
             account.accountType = type;
