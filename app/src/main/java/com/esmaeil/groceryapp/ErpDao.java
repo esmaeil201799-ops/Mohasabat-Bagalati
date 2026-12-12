@@ -95,6 +95,16 @@ public interface ErpDao {
     @Query("SELECT * FROM business_partners WHERE partnerId = :partnerId LIMIT 1")
     BusinessPartner getPartner(String partnerId);
 
+    @Query("SELECT je.date AS date, je.description AS description, "
+            + "je.referenceType AS referenceType, je.referenceId AS referenceId, "
+            + "jl.accountId AS accountId, "
+            + "CASE WHEN jl.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END AS currencyCode, "
+            + "jl.debit AS debit, jl.credit AS credit "
+            + "FROM journal_lines jl INNER JOIN journal_entries je ON je.entryId = jl.entryId "
+            + "WHERE jl.partnerId = :partnerId AND je.isPosted = 1 "
+            + "ORDER BY je.date ASC, je.entryId ASC")
+    List<PartnerStatementRow> getPartnerStatementRows(String partnerId);
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertAppUser(AppUser user);
 

@@ -169,6 +169,8 @@ public class MainActivity extends AppCompatActivity {
                 view -> showInventoryManagement());
         findViewById(R.id.btnManagePartners).setOnClickListener(
                 view -> showPartnerTypePicker());
+        findViewById(R.id.btnPartnerStatements).setOnClickListener(view ->
+                startActivity(new Intent(this, PartnerStatementActivity.class)));
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountingOperationsActivity.class)));
         findViewById(R.id.btnManageUsers).setOnClickListener(view -> showCreateUserDialog());

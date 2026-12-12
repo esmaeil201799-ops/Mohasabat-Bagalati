@@ -132,6 +132,61 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void partnerStatementShowsOnlyPostedLinesAndKeepsSourceReference() {
+        AppDatabase database = openDatabase();
+        try {
+            BusinessPartner customer = new BusinessPartner();
+            customer.partnerId = "statement-customer";
+            customer.name = "عميل كشف الحساب";
+            customer.type = BusinessPartner.TYPE_CUSTOMER;
+            database.erpDao().insertPartner(customer);
+
+            Account receivables = new Account();
+            receivables.accountId = "system-receivables";
+            receivables.accountName = "ذمم العملاء";
+            receivables.accountType = "ASSET";
+            database.accountDao().insertAccount(receivables);
+
+            Account sales = new Account();
+            sales.accountId = "system-sales";
+            sales.accountName = "المبيعات";
+            sales.accountType = "INCOME";
+            database.accountDao().insertAccount(sales);
+
+            database.runInTransaction(() -> {
+                JournalEntry entry = new JournalEntry();
+                entry.entryId = "statement-entry";
+                entry.date = "2026-12-12T10:00:00Z";
+                entry.description = "فاتورة بيع آجلة";
+                entry.referenceType = "SALE_CREDIT";
+                entry.referenceId = "TEST-INVOICE-001";
+                entry.totalDebit = 1250;
+                entry.totalCredit = 1250;
+                entry.isPosted = false;
+                database.accountDao().insertJournalEntry(entry);
+
+                JournalLine receivableLine = AccountingAccounts.line(
+                        entry.entryId, receivables.accountId, customer.partnerId, 1250, 0);
+                JournalLine salesLine = AccountingAccounts.line(
+                        entry.entryId, sales.accountId, null, 0, 1250);
+                AccountingEngine.postLines(database, entry,
+                        Arrays.asList(receivableLine, salesLine));
+            });
+
+            List<PartnerStatementRow> rows =
+                    database.erpDao().getPartnerStatementRows(customer.partnerId);
+            assertEquals(1, rows.size());
+            assertEquals("SALE_CREDIT", rows.get(0).referenceType);
+            assertEquals("TEST-INVOICE-001", rows.get(0).referenceId);
+            assertEquals("YER", rows.get(0).currencyCode);
+            assertEquals(1250L, rows.get(0).debit);
+            assertEquals(0L, rows.get(0).credit);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void migrationFromVersionFourPreservesInventoryAndJournalData() {
         createVersionFourDatabase();
 
