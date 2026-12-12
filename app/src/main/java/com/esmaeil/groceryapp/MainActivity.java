@@ -791,7 +791,7 @@ public class MainActivity extends AppCompatActivity {
                 ? new String[]{"بيع بضاعة", "سند قبض", "كشف الحساب", "تعديل البيانات", "إلغاء التنشيط"}
                 : new String[]{"سند صرف للمورد", "كشف الحساب", "تعديل البيانات", "إلغاء التنشيط"};
         new AlertDialog.Builder(this)
-                .setTitle(partner.name + " — " + partnerBalanceSummary(partner))
+                .setTitle(partner.name)
                 .setItems(actions, (dialog, which) -> {
                     if (customer && which == 0) {
                         showPartnerSale(partner);
