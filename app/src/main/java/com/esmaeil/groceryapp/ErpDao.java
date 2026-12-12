@@ -190,6 +190,17 @@ public interface ErpDao {
     @Query("SELECT * FROM payments WHERE idempotencyKey = :key LIMIT 1")
     Payment getPaymentByIdempotencyKey(String key);
 
+    @Query("SELECT * FROM payments WHERE paymentId = :paymentId LIMIT 1")
+    Payment getPayment(String paymentId);
+
+    @Query("SELECT COUNT(*) FROM payments WHERE invoiceId = :invoiceId "
+            + "AND paymentId != :paymentId AND createdAt > :createdAt")
+    int countLaterPaymentsForInvoice(String invoiceId, String paymentId, long createdAt);
+
+    @Query("SELECT COUNT(*) FROM invoices WHERE originalInvoiceId = :invoiceId "
+            + "AND status = 'POSTED' AND issuedAt > :createdAt")
+    int countLaterReturnsForInvoice(String invoiceId, long createdAt);
+
     @Query("SELECT settingValue FROM app_settings WHERE settingKey = :key LIMIT 1")
     String getSetting(String key);
 
