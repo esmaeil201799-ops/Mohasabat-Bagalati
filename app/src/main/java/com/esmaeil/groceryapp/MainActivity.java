@@ -740,11 +740,12 @@ public class MainActivity extends AppCompatActivity {
                     }
                     String[] names = new String[partners.size()];
                     for (int i = 0; i < partners.size(); i++) {
-                        names[i] = partners.get(i).name;
+                        BusinessPartner partner = partners.get(i);
+                        names[i] = partner.name + " — " + partnerBalanceSummary(partner);
                     }
                     new AlertDialog.Builder(this)
                             .setTitle(type.equals(BusinessPartner.TYPE_CUSTOMER)
-                                    ? "العملاء" : "الموردون")
+                                    ? "العملاء — الرصيد حسب العملة" : "الموردون — الرصيد حسب العملة")
                             .setItems(names, (dialog, which) ->
                                     showPartnerActions(partners.get(which)))
                             .setPositiveButton("إضافة", (dialog, which) ->
@@ -758,40 +759,100 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private String partnerBalanceSummary(BusinessPartner partner) {
+        List<PartnerStatementRow> rows =
+                database.erpDao().getPartnerStatementRows(partner.partnerId);
+        java.util.Map<String, Long> balances = new java.util.LinkedHashMap<>();
+        for (PartnerStatementRow row : rows) {
+            long movement = BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
+                    ? row.debit - row.credit : row.credit - row.debit;
+            balances.put(row.currencyCode, FinancialMath.add(
+                    balances.containsKey(row.currencyCode) ? balances.get(row.currencyCode) : 0L,
+                    movement));
+        }
+        if (balances.isEmpty()) return "لا توجد ذمم مرحلة";
+        StringBuilder summary = new StringBuilder();
+        for (java.util.Map.Entry<String, Long> entry : balances.entrySet()) {
+            if (summary.length() > 0) summary.append(" | ");
+            long amount = entry.getValue();
+            summary.append(entry.getKey()).append(": ")
+                    .append(Math.abs(amount)).append(amount >= 0
+                            ? (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
+                                    ? " عليه" : " له")
+                            : (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
+                                    ? " له" : " عليه"));
+        }
+        return summary.toString();
+    }
+
     private void showPartnerActions(BusinessPartner partner) {
+        boolean customer = BusinessPartner.TYPE_CUSTOMER.equals(partner.type);
+        String[] actions = customer
+                ? new String[]{"بيع بضاعة", "سند قبض", "كشف الحساب", "تعديل البيانات", "إلغاء التنشيط"}
+                : new String[]{"سند صرف للمورد", "كشف الحساب", "تعديل البيانات", "إلغاء التنشيط"};
         new AlertDialog.Builder(this)
-                .setTitle(partner.name)
-                .setItems(new String[]{"تعديل البيانات", "إلغاء التنشيط"},
-                        (dialog, which) -> {
-                            if (which == 0) {
-                                showPartnerEditor(partner.type, partner);
-                            } else {
-                                new AlertDialog.Builder(this)
-                                        .setMessage("سيُخفى الشريك مع الاحتفاظ بالفواتير.")
-                                        .setNegativeButton("إلغاء", null)
-                                        .setPositiveButton("إلغاء التنشيط", (confirm, selected) ->
-                                                databaseExecutor.execute(() -> {
-                                                        try {
-                                                            SessionManager.require(database,
-                                                                    SessionManager.Permission.MANAGE_PARTNERS);
-                                                            if (database.erpDao()
-                                                                    .softDeletePartner(partner.partnerId) != 1) {
-                                                                throw new IllegalStateException(
-                                                                        "الشريك غير نشط بالفعل");
-                                                            }
-                                                            runOnUiThread(() -> {
-                                                                showMessage("تم إلغاء تنشيط الشريك");
-                                                                showPartners(partner.type);
-                                                            });
-                                                        } catch (RuntimeException exception) {
-                                                            showDatabaseError(
-                                                                    "تعذر إلغاء تنشيط الشريك", exception);
-                                                        }
-                                                }))
-                                        .show();
-                            }
-                        })
+                .setTitle(partner.name + " — " + partnerBalanceSummary(partner))
+                .setItems(actions, (dialog, which) -> {
+                    if (customer && which == 0) {
+                        showPartnerSale(partner);
+                    } else if ((customer && which == 1) || (!customer && which == 0)) {
+                        Intent intent = new Intent(this, AccountingOperationsActivity.class);
+                        intent.putExtra("partnerId", partner.partnerId);
+                        intent.putExtra("partnerType", partner.type);
+                        intent.putExtra("openPayment", true);
+                        startActivity(intent);
+                    } else if ((customer && which == 2) || (!customer && which == 1)) {
+                        startActivity(new Intent(this, PartnerStatementActivity.class)
+                                .putExtra("partnerId", partner.partnerId));
+                    } else {
+                        int editIndex = customer ? 3 : 2;
+                        if (which == editIndex) {
+                            showPartnerEditor(partner.type, partner);
+                        } else {
+                            new AlertDialog.Builder(this)
+                                    .setMessage("سيُخفى الشريك مع الاحتفاظ بالفواتير.")
+                                    .setNegativeButton("إلغاء", null)
+                                    .setPositiveButton("إلغاء التنشيط", (confirm, selected) ->
+                                            databaseExecutor.execute(() -> {
+                                                try {
+                                                    SessionManager.require(database,
+                                                            SessionManager.Permission.MANAGE_PARTNERS);
+                                                    if (database.erpDao().softDeletePartner(
+                                                            partner.partnerId) != 1) {
+                                                        throw new IllegalStateException(
+                                                                "الشريك غير نشط بالفعل");
+                                                    }
+                                                    runOnUiThread(() -> {
+                                                        showMessage("تم إلغاء تنشيط الشريك");
+                                                        showPartners(partner.type);
+                                                    });
+                                                } catch (RuntimeException exception) {
+                                                    showDatabaseError("تعذر إلغاء تنشيط الشريك", exception);
+                                                }
+                                            }))
+                                    .show();
+                        }
+                    }
+                })
                 .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private void showPartnerSale(BusinessPartner partner) {
+        LinearLayout form = createForm();
+        EditText paid = addField(form, "المبلغ المدفوع الآن (0 للبيع الآجل)", "0", true);
+        new AlertDialog.Builder(this)
+                .setTitle("بيع إلى " + partner.name)
+                .setMessage("أضف الأصناف إلى سلة البيع أولاً، ثم اعتمد البيع لهذا العميل.")
+                .setView(form)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("اعتماد البيع", (dialog, which) -> {
+                    try {
+                        submitSale(parseNonNegative(paid.getText().toString()), partner.name, false);
+                    } catch (IllegalArgumentException exception) {
+                        showMessage(exception.getMessage());
+                    }
+                })
                 .show();
     }
 
