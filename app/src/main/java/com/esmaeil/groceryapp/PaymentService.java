@@ -130,12 +130,21 @@ public final class PaymentService {
                     receipt ? "ASSET" : "LIABILITY", invoice.currencyCode);
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     receipt ? "سند قبض " + idempotencyKey : "سند سداد " + idempotencyKey,
-                    receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", idempotencyKey, amount);
+                    receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", idempotencyKey, settledAmount);
             String entryId = entry.entryId;
-            JournalLine cashLine = AccountingAccounts.line(entryId, cashAccount, null,
-                    receipt ? amount : 0, receipt ? 0 : amount);
-            JournalLine partnerLine = AccountingAccounts.line(entryId, partnerAccount,
-                    invoice.partnerId, receipt ? 0 : amount, receipt ? amount : 0);
+            java.util.List<JournalLine> postingLines = new java.util.ArrayList<>();
+            postingLines.add(AccountingAccounts.line(entryId, cashAccount, null,
+                    receipt ? amount : 0, receipt ? 0 : amount));
+            if (settlementDiscount > 0) {
+                String discountAccount = AccountingAccounts.account(database,
+                        "system-customer-settlement-discounts", "خصم تسوية العملاء",
+                        "EXPENSE", invoice.currencyCode);
+                postingLines.add(AccountingAccounts.line(entryId, discountAccount, null,
+                        settlementDiscount, 0));
+            }
+            postingLines.add(AccountingAccounts.line(entryId, partnerAccount,
+                    invoice.partnerId, receipt ? 0 : settledAmount,
+                    receipt ? settledAmount : 0));
 
             Payment payment = new Payment();
             payment.paymentId = UUID.randomUUID().toString();
