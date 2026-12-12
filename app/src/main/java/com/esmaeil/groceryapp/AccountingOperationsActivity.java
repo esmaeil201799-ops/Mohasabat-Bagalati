@@ -50,6 +50,96 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         findViewById(R.id.btnOwnerWithdrawal).setOnClickListener(v -> showWithdrawalTypePicker());
         findViewById(R.id.btnOpeningBalances).setOnClickListener(v -> showOpeningBalanceForm());
         findViewById(R.id.btnOperationsDone).setOnClickListener(v -> finish());
+        findViewById(R.id.btnSettlementDiscountAdmin)
+                .setOnClickListener(v -> showSettlementDiscountAdmin());
+    }
+
+    private void showSettlementDiscountAdmin() {
+        databaseExecutor.execute(() -> {
+            try {
+                SessionManager.require(database,
+                        SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT);
+                boolean enabled = "true".equals(database.erpDao()
+                        .getSetting("settlement_discount_enabled"));
+                List<AppUser> eligible = new ArrayList<>();
+                for (AppUser user : database.erpDao().getActiveAppUsers()) {
+                    if (AppUser.ROLE_ACCOUNTANT.equals(user.role)
+                            || AppUser.ROLE_CASHIER.equals(user.role)) {
+                        eligible.add(user);
+                    }
+                }
+                runOnUiThread(() -> {
+                    String policyLabel = enabled
+                            ? "إيقاف سياسة خصم التسوية 2.5%"
+                            : "تفعيل سياسة خصم التسوية 2.5%";
+                    String[] actions = new String[]{policyLabel,
+                            "إدارة صلاحية المحاسب أو أمين الصندوق"};
+                    new AlertDialog.Builder(this)
+                            .setTitle("إدارة خصم تسوية العملاء")
+                            .setItems(actions, (dialog, which) -> {
+                                if (which == 0) {
+                                    setSettlementDiscountPolicy(!enabled);
+                                } else {
+                                    showSettlementDiscountUsers(eligible);
+                                }
+                            })
+                            .setNegativeButton("إغلاق", null)
+                            .show();
+                });
+            } catch (RuntimeException exception) {
+                showError("لا يمكن إدارة خصم التسوية", exception);
+            }
+        });
+    }
+
+    private void setSettlementDiscountPolicy(boolean enabled) {
+        databaseExecutor.execute(() -> {
+            try {
+                new PaymentService(database).setSettlementDiscountEnabled(enabled);
+                runOnUiThread(() -> showMessage(enabled
+                        ? "تم تفعيل سياسة خصم التسوية 2.5%"
+                        : "تم إيقاف سياسة خصم التسوية 2.5%"));
+            } catch (RuntimeException exception) {
+                showError("تعذر تحديث سياسة الخصم", exception);
+            }
+        });
+    }
+
+    private void showSettlementDiscountUsers(List<AppUser> users) {
+        if (users.isEmpty()) {
+            showMessage("لا يوجد محاسب أو أمين صندوق نشط لمنحه الصلاحية");
+            return;
+        }
+        String[] labels = new String[users.size()];
+        for (int i = 0; i < users.size(); i++) {
+            AppUser user = users.get(i);
+            boolean granted = "true".equals(database.erpDao().getSetting(
+                    "permission:SETTLEMENT_DISCOUNT:" + user.userId));
+            labels[i] = user.username + " — "
+                    + (AppUser.ROLE_ACCOUNTANT.equals(user.role) ? "محاسب" : "أمين صندوق")
+                    + (granted ? " — الصلاحية ممنوحة (اضغط للسحب)"
+                    : " — الصلاحية غير ممنوحة (اضغط للمنح)");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("منح أو سحب صلاحية خصم التسوية")
+                .setItems(labels, (dialog, which) -> {
+                    AppUser target = users.get(which);
+                    boolean granted = "true".equals(database.erpDao().getSetting(
+                            "permission:SETTLEMENT_DISCOUNT:" + target.userId));
+                    databaseExecutor.execute(() -> {
+                        try {
+                            new PaymentService(database).setSettlementDiscountPermission(
+                                    target.userId, !granted);
+                            runOnUiThread(() -> showMessage(!granted
+                                    ? "مُنحت صلاحية خصم التسوية للمستخدم " + target.username
+                                    : "سُحبت صلاحية خصم التسوية من المستخدم " + target.username));
+                        } catch (RuntimeException exception) {
+                            showError("تعذر تغيير صلاحية المستخدم", exception);
+                        }
+                    });
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private void showPurchaseForm() {

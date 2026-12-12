@@ -66,6 +66,12 @@
             android:text="مسحوبات المالك النقدية أو العينية" />
 
         <Button
+            android:id="@+id/btnSettlementDiscountAdmin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إدارة خصم تسوية العملاء وصلاحياته" />
+
+        <Button
             android:id="@+id/btnOperationsDone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
