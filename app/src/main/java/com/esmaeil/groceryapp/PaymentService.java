@@ -20,6 +20,19 @@ public final class PaymentService {
         if (reason == null || reason.trim().isEmpty()) {
             throw new IllegalArgumentException("سبب تسوية الفاتورة الآجلة نقداً مطلوب");
         }
+        if (idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("مفتاح العملية مطلوب");
+        }
+        // Resolve a completed request before deriving the outstanding balance: after the
+        // first successful settlement that balance is zero, but a retry must return the
+        // original receipt rather than fail or post a second journal/cash movement.
+        Payment previous = database.erpDao().getPaymentByIdempotencyKey(idempotencyKey);
+        if (previous != null) {
+            if (!invoiceId.equals(previous.invoiceId) || !"IN".equals(previous.direction)) {
+                throw new IllegalStateException("مفتاح العملية مستخدم لسند مختلف");
+            }
+            return previous;
+        }
         Invoice invoice = database.erpDao().getInvoice(invoiceId);
         if (invoice == null || !"POSTED".equals(invoice.status)
                 || !"SALE_CREDIT".equals(invoice.type) || invoice.partnerId == null) {
