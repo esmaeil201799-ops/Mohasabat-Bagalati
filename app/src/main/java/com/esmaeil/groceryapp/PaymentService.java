@@ -255,11 +255,20 @@ public final class PaymentService {
                     receipt ? "ASSET" : "LIABILITY", original.currencyCode);
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "عكس سند " + original.paymentId + " — " + reason.trim(),
-                    "PAYMENT_REVERSAL", original.paymentId, original.amount);
-            JournalLine cashLine = AccountingAccounts.line(entry.entryId, cashAccount, null,
-                    receipt ? 0 : original.amount, receipt ? original.amount : 0);
-            JournalLine partnerLine = AccountingAccounts.line(entry.entryId, partnerAccount,
-                    original.partnerId, receipt ? original.amount : 0, receipt ? 0 : original.amount);
+                    "PAYMENT_REVERSAL", original.paymentId, originalSettledAmount);
+            java.util.List<JournalLine> reversalLines = new java.util.ArrayList<>();
+            reversalLines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
+                    receipt ? 0 : original.amount, receipt ? original.amount : 0));
+            if (original.discount > 0) {
+                String discountAccount = AccountingAccounts.account(database,
+                        "system-customer-settlement-discounts", "خصم تسوية العملاء",
+                        "EXPENSE", original.currencyCode);
+                reversalLines.add(AccountingAccounts.line(entry.entryId, discountAccount, null,
+                        0, original.discount));
+            }
+            reversalLines.add(AccountingAccounts.line(entry.entryId, partnerAccount,
+                    original.partnerId, receipt ? originalSettledAmount : 0,
+                    receipt ? 0 : originalSettledAmount));
 
             Payment reversal = new Payment();
             reversal.paymentId = UUID.randomUUID().toString();
