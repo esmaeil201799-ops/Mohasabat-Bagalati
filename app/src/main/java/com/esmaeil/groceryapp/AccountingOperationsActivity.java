@@ -110,36 +110,37 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             showMessage("لا يوجد محاسب أو أمين صندوق نشط لمنحه الصلاحية");
             return;
         }
-        String[] labels = new String[users.size()];
-        for (int i = 0; i < users.size(); i++) {
-            AppUser user = users.get(i);
-            boolean granted = "true".equals(database.erpDao().getSetting(
-                    "permission:SETTLEMENT_DISCOUNT:" + user.userId));
-            labels[i] = user.username + " — "
-                    + (AppUser.ROLE_ACCOUNTANT.equals(user.role) ? "محاسب" : "أمين صندوق")
-                    + (granted ? " — الصلاحية ممنوحة (اضغط للسحب)"
-                    : " — الصلاحية غير ممنوحة (اضغط للمنح)");
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("منح أو سحب صلاحية خصم التسوية")
-                .setItems(labels, (dialog, which) -> {
-                    AppUser target = users.get(which);
-                    boolean granted = "true".equals(database.erpDao().getSetting(
-                            "permission:SETTLEMENT_DISCOUNT:" + target.userId));
-                    databaseExecutor.execute(() -> {
-                        try {
-                            new PaymentService(database).setSettlementDiscountPermission(
-                                    target.userId, !granted);
-                            runOnUiThread(() -> showMessage(!granted
-                                    ? "مُنحت صلاحية خصم التسوية للمستخدم " + target.username
-                                    : "سُحبت صلاحية خصم التسوية من المستخدم " + target.username));
-                        } catch (RuntimeException exception) {
-                            showError("تعذر تغيير صلاحية المستخدم", exception);
-                        }
-                    });
-                })
-                .setNegativeButton("إغلاق", null)
-                .show();
+        databaseExecutor.execute(() -> {
+            boolean[] granted = new boolean[users.size()];
+            String[] labels = new String[users.size()];
+            for (int i = 0; i < users.size(); i++) {
+                AppUser user = users.get(i);
+                granted[i] = "true".equals(database.erpDao().getSetting(
+                        "permission:SETTLEMENT_DISCOUNT:" + user.userId));
+                labels[i] = user.username + " — "
+                        + (AppUser.ROLE_ACCOUNTANT.equals(user.role) ? "محاسب" : "أمين صندوق")
+                        + (granted[i] ? " — الصلاحية ممنوحة (اضغط للسحب)"
+                        : " — الصلاحية غير ممنوحة (اضغط للمنح)");
+            }
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("منح أو سحب صلاحية خصم التسوية")
+                    .setItems(labels, (dialog, which) -> {
+                        AppUser target = users.get(which);
+                        databaseExecutor.execute(() -> {
+                            try {
+                                new PaymentService(database).setSettlementDiscountPermission(
+                                        target.userId, !granted[which]);
+                                runOnUiThread(() -> showMessage(!granted[which]
+                                        ? "مُنحت صلاحية خصم التسوية للمستخدم " + target.username
+                                        : "سُحبت صلاحية خصم التسوية من المستخدم " + target.username));
+                            } catch (RuntimeException exception) {
+                                showError("تعذر تغيير صلاحية المستخدم", exception);
+                            }
+                        });
+                    })
+                    .setNegativeButton("إغلاق", null)
+                    .show());
+        });
     }
 
     private void showPurchaseForm() {
