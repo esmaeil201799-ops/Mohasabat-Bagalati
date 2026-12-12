@@ -142,8 +142,8 @@ public final class PaymentService {
             }
             Invoice invoice = database.erpDao().getInvoice(original.invoiceId);
             if (invoice == null || !"POSTED".equals(invoice.status)
-                    || !original.partnerId.equals(invoice.partnerId)
-                    || !original.currencyCode.equals(invoice.currencyCode)
+                    || !java.util.Objects.equals(original.partnerId, invoice.partnerId)
+                    || !java.util.Objects.equals(original.currencyCode, invoice.currencyCode)
                     || invoice.paid < original.amount) {
                 throw new IllegalStateException("لا يمكن عكس السند بسبب تغير رصيد الفاتورة");
             }
