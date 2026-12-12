@@ -42,13 +42,16 @@ public interface InventoryDao {
     @Query("UPDATE inventory_items SET isActive = 0 WHERE itemId = :itemId AND isActive = 1")
     int softDeleteItem(String itemId);
 
-    @Query("UPDATE inventory_items SET quantity = :quantity, "
+    @Query("UPDATE inventory_items SET quantity = :quantity, quantityScaled = :quantityScaled, "
             + "purchasePriceAverage = :averageCost WHERE itemId = :itemId AND isActive = 1")
-    int updateStockAndAverageCost(String itemId, long quantity, long averageCost);
+    int updateStockAndAverageCost(String itemId, long quantity, long quantityScaled,
+                                  long averageCost);
 
-    @Query("UPDATE inventory_items SET quantity = quantity - :quantity "
-            + "WHERE itemId = :itemId AND isActive = 1 AND quantity >= :quantity")
-    int decreaseStock(String itemId, long quantity);
+    @Query("UPDATE inventory_items SET quantity = quantity - :quantity, "
+            + "quantityScaled = quantityScaled - :quantityScaled "
+            + "WHERE itemId = :itemId AND isActive = 1 "
+            + "AND quantity >= :quantity AND quantityScaled >= :quantityScaled")
+    int decreaseStock(String itemId, long quantity, long quantityScaled);
 
     @Query("SELECT COUNT(*) FROM inventory_items WHERE isActive = 1")
     int countActiveItems();
