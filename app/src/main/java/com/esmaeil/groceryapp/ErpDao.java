@@ -204,6 +204,9 @@ public interface ErpDao {
     @Query("SELECT settingValue FROM app_settings WHERE settingKey = :key LIMIT 1")
     String getSetting(String key);
 
+    @Query("INSERT OR REPLACE INTO app_settings (settingKey, settingValue) VALUES (:key, :value)")
+    void putSetting(String key, String value);
+
     @Query("SELECT baseUnitsPerUnit FROM unit_conversions "
             + "WHERE itemId = :itemId AND unitId = :unitId LIMIT 1")
     Long getBaseUnitsPerUnit(String itemId, String unitId);
