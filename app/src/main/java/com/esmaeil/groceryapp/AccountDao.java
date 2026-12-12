@@ -30,21 +30,6 @@ public interface AccountDao {
     @Insert
     void insertJournalLines(List<JournalLine> lines);
 
-    @Query("SELECT a.accountId AS accountId, COALESCE(a.accountName, a.accountId) AS accountName, "
-            + "a.accountType AS accountType, CASE WHEN a.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END AS currencyCode, "
-            + "COALESCE(SUM(CASE WHEN je.isPosted = 1 THEN jl.debit ELSE 0 END), 0) AS totalDebit, "
-            + "COALESCE(SUM(CASE WHEN je.isPosted = 1 THEN jl.credit ELSE 0 END), 0) AS totalCredit "
-            + "FROM accounts a LEFT JOIN journal_lines jl ON jl.accountId = a.accountId "
-            + "LEFT JOIN journal_entries je ON je.entryId = jl.entryId "
-            + "GROUP BY a.accountId, a.accountName, a.accountType ORDER BY a.accountId COLLATE NOCASE")
-    List<AccountBalanceRow> getPostedAccountBalances();
-
-    @Query("SELECT je.date AS date, je.description AS description, je.referenceType AS referenceType, "
-            + "je.referenceId AS referenceId, jl.debit AS debit, jl.credit AS credit "
-            + "FROM journal_lines jl INNER JOIN journal_entries je ON je.entryId = jl.entryId "
-            + "WHERE jl.accountId = :accountId AND je.isPosted = 1 ORDER BY je.date ASC, je.entryId ASC")
-    List<AccountLedgerRow> getPostedAccountLedger(String accountId);
-
     @Query("SELECT * FROM journal_entries WHERE entryId = :entryId LIMIT 1")
     JournalEntry getJournalEntry(String entryId);
 }
