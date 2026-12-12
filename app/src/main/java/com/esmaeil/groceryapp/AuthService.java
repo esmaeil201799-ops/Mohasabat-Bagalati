@@ -47,7 +47,9 @@ public final class AuthService {
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_USERS);
         String normalizedUsername = normalizeUsername(username);
         validatePin(pin);
-        if (!AppUser.ROLE_MANAGER.equals(role) && !AppUser.ROLE_CASHIER.equals(role)) {
+        if (!AppUser.ROLE_MANAGER.equals(role) && !AppUser.ROLE_CASHIER.equals(role)
+                && !AppUser.ROLE_ACCOUNTANT.equals(role) && !AppUser.ROLE_SALES.equals(role)
+                && !AppUser.ROLE_INVENTORY.equals(role)) {
             throw new IllegalArgumentException("الدور المحدد غير مسموح");
         }
         AppUser user = newUser(normalizedUsername, role, pin);
