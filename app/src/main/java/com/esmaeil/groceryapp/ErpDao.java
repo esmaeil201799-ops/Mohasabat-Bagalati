@@ -198,8 +198,8 @@ public interface ErpDao {
     int countLaterPaymentsForInvoice(String invoiceId, String paymentId, long createdAt);
 
     @Query("SELECT COUNT(*) FROM invoices WHERE originalInvoiceId = :invoiceId "
-            + "AND status = 'POSTED' AND issuedAt > :createdAt")
-    int countLaterReturnsForInvoice(String invoiceId, long createdAt);
+            + "AND status = 'POSTED'")
+    int countReturnsForInvoice(String invoiceId);
 
     @Query("SELECT settingValue FROM app_settings WHERE settingKey = :key LIMIT 1")
     String getSetting(String key);
