@@ -38,6 +38,24 @@ public class SessionManagerPermissionTest {
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_SALES, SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
     }
 
+    @Test public void settlementDiscountManagementIsRestrictedToOwnerAndManager() {
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_OWNER,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_MANAGER,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT));
+    }
+
+    @Test public void staffDoNotReceiveSettlementDiscountPermissionByRoleAlone() {
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT,
+                SessionManager.Permission.SETTLEMENT_DISCOUNT));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,
+                SessionManager.Permission.SETTLEMENT_DISCOUNT));
+    }
+
     @Test public void inventoryRoleCannotPostFinancialOperations() {
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_INVENTORY, SessionManager.Permission.MANAGE_INVENTORY));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_INVENTORY, SessionManager.Permission.POST_SALE));
