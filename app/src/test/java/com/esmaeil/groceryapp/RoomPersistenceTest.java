@@ -879,6 +879,11 @@ public class RoomPersistenceTest {
             assertEquals(40L, inKindWithdrawal.amount);
             assertEquals(2L, database.inventoryDao()
                     .getItem("owner-withdrawal-item").quantity);
+            assertEquals(2_000_000L, database.inventoryDao()
+                    .getItem("owner-withdrawal-item").quantityScaled);
+            assertEquals(-2_000_000L, database.inventoryDao()
+                    .getMovementByReference(inKindWithdrawal.withdrawalId,
+                            "OWNER_WITHDRAWAL").quantityChangeScaled);
             assertEquals(425L, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertEquals(1, countRows(database, "expenses"));
             assertEquals(2, countRows(database, "owner_withdrawals"));
