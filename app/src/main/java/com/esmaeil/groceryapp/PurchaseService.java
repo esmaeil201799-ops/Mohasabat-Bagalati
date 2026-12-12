@@ -85,6 +85,8 @@ public final class PurchaseService {
                 long oldValue = FinancialMath.multiply(
                         item.quantity, item.purchasePriceAverage);
                 long newQuantity = FinancialMath.add(item.quantity, requestLine.quantity);
+                long newQuantityScaled = Math.addExact(item.quantityScaled,
+                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(requestLine.quantity)));
                 long lineLandedCost = FinancialMath.add(lineTotals[i], costShares[i]);
                 long landedUnitCost = roundHalfUp(lineLandedCost, requestLine.quantity);
                 long newAverage = InventoryEngine.calculateNewWeightedAverage(item.quantity,
@@ -96,7 +98,7 @@ public final class PurchaseService {
                 }
                 inventoryChange = FinancialMath.add(inventoryChange, lineInventoryChange);
                 if (database.inventoryDao().updateStockAndAverageCost(
-                        item.itemId, newQuantity, newAverage) != 1) {
+                        item.itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
                     throw new IllegalStateException("تعذر تحديث المخزون؛ أُلغيت الفاتورة");
                 }
 
@@ -105,6 +107,10 @@ public final class PurchaseService {
                 invoiceLine.invoiceId = invoiceId;
                 invoiceLine.itemId = item.itemId;
                 invoiceLine.quantity = requestLine.quantity;
+                invoiceLine.enteredQuantityScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(requestLine.quantity));
+                invoiceLine.conversionFactorScaled = QuantityMath.SCALE;
+                invoiceLine.baseQuantityScaled = invoiceLine.enteredQuantityScaled;
                 invoiceLine.unitPrice = requestLine.unitPrice;
                 invoiceLine.transportPerUnit = roundHalfUp(
                         costShares[i], requestLine.quantity);
@@ -118,6 +124,8 @@ public final class PurchaseService {
                 movement.referenceId = invoiceId;
                 movement.movementType = "PURCHASE";
                 movement.quantityChange = requestLine.quantity;
+                movement.quantityChangeScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(requestLine.quantity));
                 movement.costAtTheTime = newAverage;
                 movement.currencyCode = currencyCode;
                 movement.date = AppDateTime.formatUtc(timestamp);
