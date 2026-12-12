@@ -14,6 +14,6 @@ final class SettlementDiscountPolicy {
         return BigInteger.valueOf(outstanding)
                 .multiply(RATE_BASIS_POINTS)
                 .divide(BASIS_POINT_DENOMINATOR)
-                .longValueExact();
+                .longValue();
     }
 }

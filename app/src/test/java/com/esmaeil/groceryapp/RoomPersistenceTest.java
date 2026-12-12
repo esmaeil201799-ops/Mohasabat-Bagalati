@@ -754,7 +754,7 @@ public class RoomPersistenceTest {
             assertEquals(98L, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertBalancedJournal(database, receipt.journalEntryId);
             assertEquals(1, countRows(database, "payments"));
-            assertEquals(2, countRows(database, "audit_events"));
+            assertEquals(auditEventsBeforeReceipt + 1, countRows(database, "audit_events"));
 
             Payment reversal = service.reversePayment(
                     receipt.paymentId, "اختبار عكس خصم التسوية");
@@ -763,7 +763,7 @@ public class RoomPersistenceTest {
             assertEquals("UNPAID", database.erpDao().getInvoice(sale.invoiceId).paymentStatus);
             assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertBalancedJournal(database, reversal.journalEntryId);
-            assertEquals(4, countRows(database, "audit_events"));
+            assertEquals(auditEventsBeforeReceipt + 2, countRows(database, "audit_events"));
         } finally {
             database.close();
         }
