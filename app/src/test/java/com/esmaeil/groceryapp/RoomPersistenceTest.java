@@ -820,6 +820,23 @@ public class RoomPersistenceTest {
             assertEquals(3L, database.inventoryDao().getItem("multi-sale-second").quantity);
             assertEquals(2, database.erpDao().getInvoiceLines(sale.invoiceId).size());
             assertEquals(70L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            boolean cashDebitPosted = false;
+            for (AccountLedgerRow row : database.accountDao().getPostedAccountLedger("system-cash")) {
+                if (sale.invoiceId.equals(row.referenceId)) {
+                    assertEquals(70L, row.debit);
+                    cashDebitPosted = true;
+                }
+            }
+            boolean customerReceivablePosted = false;
+            for (AccountLedgerRow row : database.accountDao()
+                    .getPostedAccountLedger("system-receivables")) {
+                if (sale.invoiceId.equals(row.referenceId)) {
+                    assertEquals(130L, row.debit);
+                    customerReceivablePosted = true;
+                }
+            }
+            assertTrue("المدفوع يجب أن يرحل للصندوق", cashDebitPosted);
+            assertTrue("المتبقي يجب أن يرحل على العميل", customerReceivablePosted);
             assertEquals(1, countRows(database, "payments"));
             assertBalancedJournal(database, sale.journalEntryId);
 
