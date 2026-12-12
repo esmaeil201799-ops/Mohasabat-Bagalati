@@ -18,6 +18,47 @@ public final class PaymentService {
         return postInvoicePayment(invoiceId, amount, idempotencyKey, false);
     }
 
+    public void setSettlementDiscountEnabled(boolean enabled) {
+        AppUser actor = SessionManager.require(database,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT);
+        database.runInTransaction(() -> {
+            long now = System.currentTimeMillis();
+            database.erpDao().putSetting("settlement_discount_enabled", enabled ? "true" : "false");
+            AccountingAccounts.audit(database, actor.userId, "CONFIGURE",
+                    "SETTLEMENT_DISCOUNT_POLICY", "global",
+                    enabled ? "تفعيل خصم تسوية العميل 2.5%" : "إيقاف خصم تسوية العميل 2.5%", now);
+        });
+    }
+
+    public void setSettlementDiscountPermission(String userId, boolean granted) {
+        AppUser actor = SessionManager.require(database,
+                SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT);
+        if (userId == null || userId.trim().isEmpty()) {
+            throw new IllegalArgumentException("المستخدم مطلوب");
+        }
+        database.runInTransaction(() -> {
+            AppUser target = database.erpDao().getAppUser(userId);
+            if (target == null || !target.isActive
+                    || !(AppUser.ROLE_ACCOUNTANT.equals(target.role)
+                    || AppUser.ROLE_CASHIER.equals(target.role))) {
+                throw new IllegalArgumentException("يمكن منح الصلاحية لمحاسب أو كاشير نشط فقط");
+            }
+            long now = System.currentTimeMillis();
+            database.erpDao().putSetting("permission:SETTLEMENT_DISCOUNT:" + userId,
+                    granted ? "true" : "false");
+            AccountingAccounts.audit(database, actor.userId, granted ? "GRANT" : "REVOKE",
+                    "USER_PERMISSION", userId,
+                    (granted ? "منح" : "سحب") + " صلاحية خصم تسوية العميل 2.5%", now);
+        });
+    }
+
+    private static long calculateSettlementDiscount(long outstanding) {
+        if (outstanding <= 0) return 0;
+        return java.math.BigInteger.valueOf(outstanding)
+                .multiply(java.math.BigInteger.valueOf(250))
+                .divide(java.math.BigInteger.valueOf(10000)).longValueExact();
+    }
+
     private Payment postInvoicePayment(String invoiceId, long amount, String idempotencyKey,
                                        boolean receipt) {
         SessionManager.Permission permission = receipt
