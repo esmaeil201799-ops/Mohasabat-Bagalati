@@ -53,6 +53,32 @@ public final class PaymentService {
     }
 
 
+    /** Read-only preview; the posting method independently revalidates every condition. */
+    public long previewCustomerSettlementDiscount(String invoiceId, long cashAmount) {
+        if (invoiceId == null || invoiceId.trim().isEmpty() || cashAmount <= 0) {
+            return 0;
+        }
+        Invoice invoice = database.erpDao().getInvoice(invoiceId);
+        if (invoice == null || !"POSTED".equals(invoice.status)
+                || !("SALE_CREDIT".equals(invoice.type)
+                || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type))
+                || invoice.partnerId == null
+                || !"true".equals(database.erpDao().getSetting("settlement_discount_enabled"))) {
+            return 0;
+        }
+        try {
+            SessionManager.require(database, SessionManager.Permission.SETTLEMENT_DISCOUNT);
+        } catch (SecurityException denied) {
+            return 0;
+        }
+        long outstanding = invoice.total - invoice.paid - invoice.returnedAmount;
+        if (outstanding <= 0 || cashAmount > outstanding) {
+            return 0;
+        }
+        long discount = SettlementDiscountPolicy.calculate(outstanding);
+        return discount > 0 && cashAmount == outstanding - discount ? discount : 0;
+    }
+
     private Payment postInvoicePayment(String invoiceId, long amount, String idempotencyKey,
                                        boolean receipt) {
         SessionManager.Permission permission = receipt

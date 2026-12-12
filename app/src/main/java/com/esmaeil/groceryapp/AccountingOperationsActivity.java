@@ -346,7 +346,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 .setTitle(receipt ? "سند قبض" : "سند سداد")
                 .setView(amount)
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("ترحيل", null)
+                .setPositiveButton("متابعة", null)
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
@@ -357,38 +357,74 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                         showMessage(exception.getMessage());
                         return;
                     }
-                    String fingerprint = invoice.invoiceId + "|" + value + "|" + receipt;
-                    String operationKey;
-                    try {
-                        operationKey = pendingKey(receipt ? "receipt" : "supplier-payment",
-                                fingerprint);
-                    } catch (RuntimeException exception) {
-                        showError("تعذر حفظ مفتاح منع التكرار", exception);
-                        return;
-                    }
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                    Button continueButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    continueButton.setEnabled(false);
                     databaseExecutor.execute(() -> {
                         try {
-                            Payment payment = receipt
-                                    ? new PaymentService(database).postCustomerReceipt(
-                                            invoice.invoiceId, value, operationKey)
-                                    : new PaymentService(database).postSupplierPayment(
-                                            invoice.invoiceId, value, operationKey);
-                            boolean keyCleared = clearPendingKey(
-                                    receipt ? "receipt" : "supplier-payment", operationKey);
+                            long discount = receipt
+                                    ? new PaymentService(database).previewCustomerSettlementDiscount(
+                                            invoice.invoiceId, value) : 0;
                             runOnUiThread(() -> {
-                                dialog.dismiss();
-                                showMessage((receipt ? "تم ترحيل سند القبض " : "تم ترحيل سند السداد ")
-                                        + payment.paymentId + pendingKeyWarning(keyCleared));
+                                if (discount > 0) {
+                                    continueButton.setEnabled(true);
+                                    new AlertDialog.Builder(this)
+                                            .setTitle("معاينة خصم التسوية")
+                                            .setMessage("الرصيد المستحق: " + due + " "
+                                                    + invoice.currencyCode
+                                                    + "\\nخصم التسوية 2.5%: " + discount + " "
+                                                    + invoice.currencyCode
+                                                    + "\\nالمبلغ المقبوض: " + value + " "
+                                                    + invoice.currencyCode
+                                                    + "\\nسيُغلق رصيد العميل بالكامل بقيد مرحّل متوازن.")
+                                            .setNegativeButton("مراجعة المبلغ", null)
+                                            .setPositiveButton("تأكيد وترحيل", (d, which) ->
+                                                    postPayment(invoice, receipt, value, dialog))
+                                            .show();
+                                } else {
+                                    postPayment(invoice, receipt, value, dialog);
+                                }
                             });
                         } catch (RuntimeException exception) {
-                            showError("لم يُرحّل السند", exception);
-                            runOnUiThread(() -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                                    .setEnabled(true));
+                            runOnUiThread(() -> continueButton.setEnabled(true));
+                            showError("تعذر معاينة خصم التسوية", exception);
                         }
                     });
                 }));
         dialog.show();
+    }
+
+    private void postPayment(Invoice invoice, boolean receipt, long value, AlertDialog dialog) {
+        String fingerprint = invoice.invoiceId + "|" + value + "|" + receipt;
+        String operationKey;
+        try {
+            operationKey = pendingKey(receipt ? "receipt" : "supplier-payment", fingerprint);
+        } catch (RuntimeException exception) {
+            showError("تعذر حفظ مفتاح منع التكرار", exception);
+            return;
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        databaseExecutor.execute(() -> {
+            try {
+                Payment payment = receipt
+                        ? new PaymentService(database).postCustomerReceipt(
+                                invoice.invoiceId, value, operationKey)
+                        : new PaymentService(database).postSupplierPayment(
+                                invoice.invoiceId, value, operationKey);
+                boolean keyCleared = clearPendingKey(
+                        receipt ? "receipt" : "supplier-payment", operationKey);
+                runOnUiThread(() -> {
+                    dialog.dismiss();
+                    showMessage((receipt ? "تم ترحيل سند القبض " : "تم ترحيل سند السداد ")
+                            + payment.paymentId + pendingKeyWarning(keyCleared)
+                            + (payment.discount > 0 ? " — خصم التسوية: " + payment.discount
+                            + " " + payment.currencyCode : ""));
+                });
+            } catch (RuntimeException exception) {
+                showError("لم يُرحّل السند", exception);
+                runOnUiThread(() -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        .setEnabled(true));
+            }
+        });
     }
 
     private void showExpenseForm() {
