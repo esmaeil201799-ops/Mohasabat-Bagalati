@@ -745,6 +745,9 @@ public class RoomPersistenceTest {
             PaymentService service = new PaymentService(database);
             service.setSettlementDiscountEnabled(true);
             int auditEventsBeforeReceipt = countRows(database, "audit_events");
+            assertEquals(2L, service.previewCustomerSettlementDiscount(sale.invoiceId, 98));
+            assertEquals(0L, service.previewCustomerSettlementDiscount(sale.invoiceId, 97));
+            assertEquals(0L, service.previewCustomerSettlementDiscount(sale.invoiceId, 100));
 
             Payment receipt = service.postCustomerReceipt(
                     sale.invoiceId, 98, "settlement-discount-receipt");
