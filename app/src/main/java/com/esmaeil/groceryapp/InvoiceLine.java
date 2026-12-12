@@ -27,6 +27,12 @@ public class InvoiceLine {
     public String itemId = "";
     public String originalLineId;
     public long quantity;
+    @ColumnInfo(defaultValue = "0")
+    public long enteredQuantityScaled;
+    @ColumnInfo(defaultValue = "1000000")
+    public long conversionFactorScaled;
+    @ColumnInfo(defaultValue = "0")
+    public long baseQuantityScaled;
     public long unitPrice;
     public long transportPerUnit;
     public long costAtPosting;

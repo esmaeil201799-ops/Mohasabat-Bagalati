@@ -15,7 +15,9 @@ public class InventoryItem {
     public String barcode;
     public String category;
     public String baseUnitId;
-    public long quantity; // بالوحدة الصغرى المعيارية
+    public long quantity; // قيمة التوافق القديمة
+    @ColumnInfo(defaultValue = "0")
+    public long quantityScaled;
     public long purchasePriceAverage; // باللونغ لأصغر وحدة نقدية
     public long sellingPrice;
     public long minStockAlert;

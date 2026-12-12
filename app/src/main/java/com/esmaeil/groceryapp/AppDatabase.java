@@ -29,11 +29,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         AppSetting.class,
         WorkShift.class,
         LegacyRecord.class
-}, version = 9, exportSchema = true)
+}, version = 10, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 9;
+    public static final int SCHEMA_VERSION = 10;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
@@ -47,7 +47,7 @@ public abstract class AppDatabase extends RoomDatabase {
         return Room.databaseBuilder(context.getApplicationContext(),
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9)
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -364,6 +364,21 @@ public abstract class AppDatabase extends RoomDatabase {
             database.execSQL("CREATE INDEX IF NOT EXISTS index_owner_withdrawals_createdAt "
                     + "ON owner_withdrawals(createdAt)");
             installJournalIntegrityTriggers(database);
+        }
+    };
+
+    public static final Migration MIGRATION_9_10 = new Migration(9, 10) {
+        @Override public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE invoice_lines ADD COLUMN enteredQuantityScaled INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("ALTER TABLE invoice_lines ADD COLUMN conversionFactorScaled INTEGER NOT NULL DEFAULT 1000000");
+            database.execSQL("ALTER TABLE invoice_lines ADD COLUMN baseQuantityScaled INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("UPDATE invoice_lines SET enteredQuantityScaled = quantity * 1000000, baseQuantityScaled = quantity * 1000000");
+            database.execSQL("ALTER TABLE unit_conversions ADD COLUMN baseUnitsPerUnitScaled INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("UPDATE unit_conversions SET baseUnitsPerUnitScaled = baseUnitsPerUnit * 1000000");
+            database.execSQL("ALTER TABLE inventory_items ADD COLUMN quantityScaled INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("UPDATE inventory_items SET quantityScaled = quantity * 1000000");
+            database.execSQL("ALTER TABLE stock_movements ADD COLUMN quantityChangeScaled INTEGER NOT NULL DEFAULT 0");
+            database.execSQL("UPDATE stock_movements SET quantityChangeScaled = quantityChange * 1000000");
         }
     };
 

@@ -21,6 +21,8 @@ public class StockMovement {
     public String referenceId;
     public String movementType;
     public long quantityChange;
+    @ColumnInfo(defaultValue = "0")
+    public long quantityChangeScaled;
     public long costAtTheTime;
     @NonNull
     @ColumnInfo(defaultValue = "'YER'")

@@ -26,4 +26,6 @@ public class UnitConversion {
     @NonNull
     public String unitId = "";
     public long baseUnitsPerUnit;
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    public long baseUnitsPerUnitScaled;
 }
