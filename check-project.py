@@ -20,7 +20,7 @@ sale_service = (java_root / 'com/esmaeil/groceryapp/SaleService.java').read_text
 assert 'Room.databaseBuilder' in database, 'Room database builder missing'
 assert 'AppDatabase.open' in main_activity, 'Main activity is not connected to Room'
 assert 'fallbackToDestructiveMigration' not in database, 'destructive migration fallback is forbidden'
-assert 'version = 9' in database and 'MIGRATION_8_9' in database, 'Room schema 9 migration missing'
+assert 'version = 10' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database, 'Room schema 10 migration chain missing'
 assert 'database.runInTransaction' in sale_service, 'sales are not posted transactionally'
 assert 'import android.database.sqlite.SQLiteOpenHelper' not in java_sources
 assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources
@@ -73,7 +73,7 @@ print('PASS: app label/source marker present')
 print('PASS: legacy HTML backup remains separate from the native Room runtime')
 print('PASS: Android runtime uses Room without independent SQLite/WebView storage')
 print('PASS: Room restart and version-4 migration tests are present')
-print('PASS: Room v9 migrations, transactional sale/returns, rollback, and legacy import tests are present')
+print('PASS: Room v10 migration chain, transactional sale/returns, rollback, and legacy import tests are present')
 print(f'PASS: {len(ids)} HTML IDs, no duplicates')
 print('PASS: Arabic app identity, separate About screen, and unset contact email')
 print('NOTE: This is a source preflight only; it does not compile Android or validate runtime behavior.')
