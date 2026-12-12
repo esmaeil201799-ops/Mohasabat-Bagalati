@@ -734,6 +734,42 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void customerFullSettlementDiscountPostsAndReversesAtomically() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "settlement-discount-item", 2, 40, 100);
+            Invoice sale = new SaleService(database).postSale(
+                    "settlement-discount-item", 1, true, "عميل تسوية الخصم",
+                    "settlement-discount-sale");
+            PaymentService service = new PaymentService(database);
+            service.setSettlementDiscountEnabled(true);
+
+            Payment receipt = service.postCustomerReceipt(
+                    sale.invoiceId, 98, "settlement-discount-receipt");
+            assertEquals(2L, receipt.discount);
+            assertEquals(98L, receipt.amount);
+            assertEquals(100L, database.erpDao().getInvoice(sale.invoiceId).paid);
+            assertEquals("PAID", database.erpDao().getInvoice(sale.invoiceId).paymentStatus);
+            assertEquals(98L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, receipt.journalEntryId);
+            assertEquals(1, countRows(database, "payments"));
+            assertEquals(2, countRows(database, "audit_events"));
+
+            Payment reversal = service.reversePayment(
+                    receipt.paymentId, "اختبار عكس خصم التسوية");
+            assertEquals(2L, reversal.discount);
+            assertEquals(0L, database.erpDao().getInvoice(sale.invoiceId).paid);
+            assertEquals("UNPAID", database.erpDao().getInvoice(sale.invoiceId).paymentStatus);
+            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, reversal.journalEntryId);
+            assertEquals(4, countRows(database, "audit_events"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void multiItemPartialSaleUpdatesEachStockCashCustomerAndJournalOnce() {
         AppDatabase database = openDatabase();
         try {
