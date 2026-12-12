@@ -140,20 +140,35 @@ public final class PaymentService {
                     || original.invoiceId == null || original.invoiceId.trim().isEmpty()) {
                 throw new IllegalArgumentException("السند الأصلي غير موجود أو سبق عكسه");
             }
+            boolean receipt = "IN".equals(original.direction);
             Invoice invoice = database.erpDao().getInvoice(original.invoiceId);
-            if (invoice == null || !"POSTED".equals(invoice.status)
+            boolean matchingInvoiceType = invoice != null && (receipt
+                    ? ("SALE_CASH".equals(invoice.type) || "SALE_CREDIT".equals(invoice.type)
+                    || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type))
+                    : ("PURCHASE".equals(invoice.type)
+                    || OpeningBalanceService.SUPPLIER_PAYABLE.equals(invoice.type)));
+            JournalEntry originalEntry = original.journalEntryId == null ? null
+                    : database.accountDao().getJournalEntry(original.journalEntryId);
+            CashMovement originalMovement = database.erpDao().getCashMovementByReference(
+                    receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", original.paymentId);
+            CashBox originalCashBox = original.cashBoxId == null ? null
+                    : database.erpDao().getCashBox(original.cashBoxId);
+            if (!matchingInvoiceType || !"POSTED".equals(invoice.status)
                     || !java.util.Objects.equals(original.partnerId, invoice.partnerId)
                     || !java.util.Objects.equals(original.currencyCode, invoice.currencyCode)
-                    || invoice.paid < original.amount) {
-                throw new IllegalStateException("لا يمكن عكس السند بسبب تغير رصيد الفاتورة");
+                    || invoice.paid < original.amount
+                    || originalEntry == null || !originalEntry.isPosted
+                    || originalEntry.totalDebit != original.amount
+                    || originalEntry.totalCredit != original.amount
+                    || originalMovement == null || originalCashBox == null
+                    || !java.util.Objects.equals(original.currencyCode, originalCashBox.currencyCode)) {
+                throw new IllegalStateException("لا يمكن عكس السند بسبب عدم تطابق المستند أو القيد أو الصندوق");
             }
             if (database.erpDao().countLaterPaymentsForInvoice(
                     invoice.invoiceId, original.paymentId, original.createdAt) > 0
                     || database.erpDao().countReturnsForInvoice(invoice.invoiceId) > 0) {
                 throw new IllegalStateException("لا يمكن عكس السند لوجود حركة لاحقة على الفاتورة");
             }
-
-            boolean receipt = "IN".equals(original.direction);
             if (receipt && database.erpDao().getCashBalance(original.currencyCode) < original.amount) {
                 throw new IllegalStateException("رصيد الصندوق غير كافٍ لعكس سند القبض");
             }
