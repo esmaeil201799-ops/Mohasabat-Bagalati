@@ -16,4 +16,12 @@ public class QuantityMathTest {
   catch(IllegalStateException expected){assertEquals("الكمية المطلوبة تتجاوز المخزون المتاح",expected.getMessage());}
  }
  @Test public void permitsExactStockConsumption(){assertEquals(0L,QuantityMath.subtractStock(1500000L,1500000L));}
+ @Test public void rejectsScaledQuantityOverflow(){
+  try{QuantityMath.toScaled(new BigDecimal("9223372036854.775808"));fail("overflow accepted");}
+  catch(ArithmeticException expected){/* exact conversion must reject overflow */}
+ }
+ @Test public void rejectsUnitConversionOverflow(){
+  try{QuantityMath.convertToBase(Long.MAX_VALUE,2000000L);fail("overflow accepted");}
+  catch(ArithmeticException expected){/* exact conversion must reject overflow */}
+ }
 }

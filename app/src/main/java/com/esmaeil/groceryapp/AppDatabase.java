@@ -369,6 +369,13 @@ public abstract class AppDatabase extends RoomDatabase {
 
     public static final Migration MIGRATION_9_10 = new Migration(9, 10) {
         @Override public void migrate(SupportSQLiteDatabase database) {
+            // SQLite may promote an overflowing INTEGER multiplication to REAL. Refuse
+            // the migration before altering the schema rather than silently rounding data.
+            assertCanScale(database, "invoice_lines", "quantity");
+            assertCanScale(database, "unit_conversions", "baseUnitsPerUnit");
+            assertCanScale(database, "inventory_items", "quantity");
+            assertCanScale(database, "stock_movements", "quantityChange");
+
             database.execSQL("ALTER TABLE invoice_lines ADD COLUMN enteredQuantityScaled INTEGER NOT NULL DEFAULT 0");
             database.execSQL("ALTER TABLE invoice_lines ADD COLUMN conversionFactorScaled INTEGER NOT NULL DEFAULT 1000000");
             database.execSQL("ALTER TABLE invoice_lines ADD COLUMN baseQuantityScaled INTEGER NOT NULL DEFAULT 0");
@@ -381,6 +388,18 @@ public abstract class AppDatabase extends RoomDatabase {
             database.execSQL("UPDATE stock_movements SET quantityChangeScaled = quantityChange * 1000000");
         }
     };
+
+    private static void assertCanScale(SupportSQLiteDatabase database, String table, String column) {
+        String sql = "SELECT 1 FROM " + table + " WHERE " + column
+                + " > 9223372036854 OR " + column + " < -9223372036854 LIMIT 1";
+        try (android.database.Cursor cursor = database.query(sql)) {
+            if (cursor.moveToFirst()) {
+                throw new IllegalStateException("تعذر ترحيل الكميات بدقة: قيمة خارج نطاق "
+                        + "التخزين scaled في " + table + "." + column
+                        + ". لم تُعدّل البيانات؛ يلزم تصحيح القيمة بعد أخذ نسخة احتياطية.");
+            }
+        }
+    }
 
     private static void installJournalIntegrityTriggers(SupportSQLiteDatabase database) {
         database.execSQL("CREATE TRIGGER IF NOT EXISTS validate_posted_journal_insert "
