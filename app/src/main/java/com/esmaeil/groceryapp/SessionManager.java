@@ -10,6 +10,7 @@ final class SessionManager {
         POST_PURCHASE,
         RECEIVE_PAYMENT,
         PAY_SUPPLIER,
+        REVERSE_PAYMENT,
         POST_EXPENSE,
         POST_WITHDRAWAL,
         POST_RETURN,
@@ -87,6 +88,7 @@ final class SessionManager {
                     || permission == Permission.POST_PURCHASE
                     || permission == Permission.RECEIVE_PAYMENT
                     || permission == Permission.PAY_SUPPLIER
+                    || permission == Permission.REVERSE_PAYMENT
                     || permission == Permission.POST_EXPENSE
                     || permission == Permission.POST_RETURN
                     || permission == Permission.VIEW_FINANCIAL_REPORTS;
