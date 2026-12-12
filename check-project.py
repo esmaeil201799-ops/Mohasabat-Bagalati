@@ -34,7 +34,7 @@ for test_name in ('migrationFromVersionSixAddsLogicalDeleteWithoutChangingExisti
                   'cashAndCreditSalesPostInvoiceStockMovementAndBalancedJournal',
                   'failedStockUpdateRollsBackInvoiceJournalAndMovements',
                   'legacyBackupImportIsCountedAndIdempotent',
-                  'migrationsThroughVersionNinePreserveUserAndAddAccountingFields',
+                  'migrationsThroughVersionTenPreserveUserStockAndAddScaledFields',
                   'ownerPinIsDerivedAndRecoveryCodeRotatesAfterUse',
                   'managerIsBlockedFromOwnerOnlyBackupOperations',
                   'saleReturnRestocksOnceRefundsCashAndRejectsExcessQuantity',
