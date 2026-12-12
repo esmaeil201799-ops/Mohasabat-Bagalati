@@ -36,6 +36,7 @@ public final class InventoryService {
                 return;
             }
             item.quantity = 0;
+            item.quantityScaled = 0;
             item.purchasePriceAverage = 0;
             item.isActive = true;
             database.inventoryDao().insertItem(item);
@@ -83,6 +84,8 @@ public final class InventoryService {
             throw new IllegalArgumentException("الصنف غير موجود أو غير نشط");
         }
         long newQuantity = FinancialMath.add(item.quantity, quantity);
+        long newQuantityScaled = Math.addExact(item.quantityScaled,
+                QuantityMath.toScaled(java.math.BigDecimal.valueOf(quantity)));
         long newAverage = InventoryEngine.calculateNewWeightedAverage(item.quantity,
                 item.purchasePriceAverage, quantity, unitCost, 0);
         long value = FinancialMath.multiply(quantity, unitCost);
@@ -109,7 +112,7 @@ public final class InventoryService {
         AccountingEngine.postLines(database, entry, Arrays.asList(debit, credit));
 
         if (database.inventoryDao().updateStockAndAverageCost(
-                itemId, newQuantity, newAverage) != 1) {
+                itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
             throw new IllegalStateException("تعذر تحديث المخزون؛ لم يتم اعتماد العملية");
         }
         StockMovement movement = new StockMovement();
@@ -118,6 +121,8 @@ public final class InventoryService {
         movement.referenceId = idempotencyKey;
         movement.movementType = "OPENING_STOCK";
         movement.quantityChange = quantity;
+        movement.quantityChangeScaled = QuantityMath.toScaled(
+                java.math.BigDecimal.valueOf(quantity));
         movement.costAtTheTime = unitCost;
         movement.currencyCode = currencyCode;
         movement.date = entry.date;
