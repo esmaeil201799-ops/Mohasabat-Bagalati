@@ -659,15 +659,18 @@ public class MainActivity extends AppCompatActivity {
         EditText username = addField(form, "اسم المستخدم", "", false);
         EditText pin = addField(form, "PIN (6 إلى 12 رقمًا)", "", true);
         Spinner role = new Spinner(this);
+        String[] roleLabels = {"مدير", "محاسب", "أمين صندوق", "مبيعات", "مخزون"};
+        String[] roleCodes = {AppUser.ROLE_MANAGER, AppUser.ROLE_ACCOUNTANT,
+                AppUser.ROLE_CASHIER, AppUser.ROLE_SALES, AppUser.ROLE_INVENTORY};
         ArrayAdapter<String> roleAdapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, new String[]{"مدير", "كاشير"});
+                android.R.layout.simple_spinner_item, roleLabels);
         roleAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         role.setAdapter(roleAdapter);
         form.addView(role);
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("إنشاء مستخدم موظف")
-                .setMessage("المالك فقط يستطيع إنشاء حساب مدير أو كاشير.")
+                .setMessage("اختر أقل دور يمنح الموظف صلاحيات عمله؛ المالك وحده يدير المستخدمين والنسخ الاحتياطية.")
                 .setView(form)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إنشاء", null)
@@ -676,8 +679,7 @@ public class MainActivity extends AppCompatActivity {
                 .setOnClickListener(v -> {
                     String staffUsername = username.getText().toString();
                     char[] staffPin = pin.getText().toString().toCharArray();
-                    String staffRole = role.getSelectedItemPosition() == 0
-                            ? AppUser.ROLE_MANAGER : AppUser.ROLE_CASHIER;
+                    String staffRole = roleCodes[role.getSelectedItemPosition()];
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
                     databaseExecutor.execute(() -> {
                         try {
