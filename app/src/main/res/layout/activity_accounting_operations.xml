@@ -66,6 +66,12 @@
             android:text="مسحوبات المالك النقدية أو العينية" />
 
         <Button
+            android:id="@+id/btnSettleCreditInvoiceCash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تسوية فاتورة آجلة نقداً" />
+
+        <Button
             android:id="@+id/btnSettlementDiscountAdmin"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

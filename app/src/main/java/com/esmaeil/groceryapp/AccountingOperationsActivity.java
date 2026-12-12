@@ -52,6 +52,8 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         findViewById(R.id.btnOperationsDone).setOnClickListener(v -> finish());
         findViewById(R.id.btnSettlementDiscountAdmin)
                 .setOnClickListener(v -> showSettlementDiscountAdmin());
+        findViewById(R.id.btnSettleCreditInvoiceCash)
+                .setOnClickListener(v -> showCreditInvoiceCashSettlementPicker());
     }
 
     private void showSettlementDiscountAdmin() {
@@ -289,6 +291,85 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                     }
                 }));
         dialog.show();
+    }
+
+    private void showCreditInvoiceCashSettlementPicker() {
+        databaseExecutor.execute(() -> {
+            try {
+                SessionManager.require(database, SessionManager.Permission.RECEIVE_PAYMENT);
+                List<Invoice> invoices = database.erpDao()
+                        .getOutstandingInvoicesByTypes(Arrays.asList("SALE_CREDIT"));
+                ArrayList<Invoice> eligible = new ArrayList<>();
+                for (Invoice invoice : invoices) {
+                    if ((selectedPartnerId == null || selectedPartnerId.equals(invoice.partnerId))
+                            && invoice.partnerId != null
+                            && invoice.total > invoice.paid + invoice.returnedAmount) {
+                        eligible.add(invoice);
+                    }
+                }
+                runOnUiThread(() -> {
+                    if (eligible.isEmpty()) {
+                        showMessage("لا توجد فواتير بيع آجلة مستحقة للتسوية النقدية");
+                        return;
+                    }
+                    String[] labels = new String[eligible.size()];
+                    for (int i = 0; i < eligible.size(); i++) {
+                        Invoice invoice = eligible.get(i);
+                        BusinessPartner partner = database.erpDao().getPartner(invoice.partnerId);
+                        String partnerName = partner == null ? "عميل غير معروف" : partner.name;
+                        labels[i] = partnerName + " — المتبقي "
+                                + (invoice.total - invoice.paid - invoice.returnedAmount)
+                                + " " + (MoneyCurrency.YER.equals(invoice.currencyCode)
+                                        ? "ريال يمني" : "ريال سعودي")
+                                + " — " + invoice.invoiceId.substring(0,
+                                        Math.min(8, invoice.invoiceId.length()));
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("تسوية فاتورة آجلة نقداً")
+                            .setItems(labels, (dialog, which) ->
+                                    showCreditInvoiceCashSettlementReason(eligible.get(which)))
+                            .setNegativeButton("إغلاق", null)
+                            .show();
+                });
+            } catch (RuntimeException exception) {
+                showError("تعذر تحميل الفواتير الآجلة", exception);
+            }
+        });
+    }
+
+    private void showCreditInvoiceCashSettlementReason(Invoice invoice) {
+        EditText reason = new EditText(this);
+        reason.setHint("سبب التسوية النقدية (إلزامي)");
+        reason.setMinLines(2);
+        reason.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        long outstanding = invoice.total - invoice.paid - invoice.returnedAmount;
+        new AlertDialog.Builder(this)
+                .setTitle("تأكيد تسوية الفاتورة")
+                .setMessage("سيُحصّل كامل المتبقي " + outstanding + " "
+                        + (MoneyCurrency.YER.equals(invoice.currencyCode)
+                                ? "ريال يمني" : "ريال سعودي")
+                        + "، مع إبقاء الفاتورة الأصلية وحركة المخزون والتكلفة كما هي.")
+                .setView(reason)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("ترحيل سند القبض", (dialog, which) -> {
+                    String note = reason.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        showMessage("سبب التسوية مطلوب");
+                        return;
+                    }
+                    databaseExecutor.execute(() -> {
+                        try {
+                            Payment payment = new PaymentService(database)
+                                    .settleCreditInvoiceAsCash(invoice.invoiceId, note,
+                                            "CREDIT_CASH_SETTLEMENT:" + invoice.invoiceId);
+                            runOnUiThread(() -> showMessage("تم تحصيل الفاتورة نقداً وترحيل السند "
+                                    + payment.paymentId.substring(0, 8)));
+                        } catch (RuntimeException exception) {
+                            showError("تعذر تسوية الفاتورة نقداً", exception);
+                        }
+                    });
+                })
+                .show();
     }
 
     private void showInvoicePicker(boolean receipt) {
