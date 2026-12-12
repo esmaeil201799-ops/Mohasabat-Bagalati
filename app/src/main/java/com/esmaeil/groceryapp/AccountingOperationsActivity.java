@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 public final class AccountingOperationsActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private AppDatabase database;
+    private String selectedPartnerId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,6 +36,12 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         }
         setContentView(R.layout.activity_accounting_operations);
         database = AppDatabase.open(getApplicationContext());
+        selectedPartnerId = getIntent().getStringExtra("partnerId");
+        if (getIntent().getBooleanExtra("openPayment", false)) {
+            boolean receipt = BusinessPartner.TYPE_CUSTOMER.equals(
+                    getIntent().getStringExtra("partnerType"));
+            findViewById(R.id.btnReceiveCustomer).post(() -> showInvoicePicker(receipt));
+        }
         findViewById(R.id.btnPostPurchase).setOnClickListener(v -> showPurchaseForm());
         findViewById(R.id.btnReceiveCustomer).setOnClickListener(v -> showInvoicePicker(true));
         findViewById(R.id.btnPaySupplier).setOnClickListener(v -> showInvoicePicker(false));
@@ -205,7 +212,10 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                         : Arrays.asList("PURCHASE", OpeningBalanceService.SUPPLIER_PAYABLE));
                 ArrayList<Invoice> outstanding = new ArrayList<>();
                 for (Invoice invoice : invoices) {
-                    if (invoice.total > invoice.paid + invoice.returnedAmount) {
+                    boolean partnerMatches = selectedPartnerId == null
+                            || selectedPartnerId.equals(invoice.partnerId);
+                    if (partnerMatches
+                            && invoice.total > invoice.paid + invoice.returnedAmount) {
                         outstanding.add(invoice);
                     }
                 }
