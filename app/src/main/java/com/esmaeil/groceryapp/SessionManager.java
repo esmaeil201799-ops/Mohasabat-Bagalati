@@ -16,7 +16,9 @@ final class SessionManager {
         POST_RETURN,
         VIEW_FINANCIAL_REPORTS,
         MANAGE_USERS,
-        MANAGE_BACKUPS
+        MANAGE_BACKUPS,
+        SETTLEMENT_DISCOUNT,
+        MANAGE_SETTLEMENT_DISCOUNT
     }
 
     private static final long SESSION_TIMEOUT_MILLIS = 10 * 60 * 1000L;
@@ -55,7 +57,14 @@ final class SessionManager {
         if (user == null) {
             throw new SecurityException("انتهت الجلسة؛ سجّل الدخول مجددًا");
         }
-        if (!isAllowed(user.role, permission)) {
+        boolean allowed = isAllowed(user.role, permission);
+        if (permission == Permission.SETTLEMENT_DISCOUNT
+                && !AppUser.ROLE_OWNER.equals(user.role)
+                && !AppUser.ROLE_MANAGER.equals(user.role)) {
+            allowed = "true".equals(database.erpDao().getSetting(
+                    "permission:SETTLEMENT_DISCOUNT:" + user.userId));
+        }
+        if (!allowed) {
             throw new SecurityException("لا تملك صلاحية تنفيذ هذه العملية");
         }
         return user;
