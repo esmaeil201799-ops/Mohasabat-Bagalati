@@ -18,6 +18,9 @@ public interface InventoryDao {
     @Query("SELECT * FROM units ORDER BY unitName COLLATE NOCASE")
     List<Unit> getAllUnits();
 
+    @Query("SELECT * FROM units WHERE unitName = :unitName COLLATE NOCASE LIMIT 1")
+    Unit getUnitByName(String unitName);
+
     @Query("SELECT * FROM inventory_items WHERE itemId = :itemId LIMIT 1")
     InventoryItem getItem(String itemId);
 

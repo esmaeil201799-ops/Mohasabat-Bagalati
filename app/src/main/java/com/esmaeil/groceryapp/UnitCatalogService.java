@@ -28,4 +28,30 @@ public final class UnitCatalogService {
             }
         });
     }
+
+    public static Unit addCustomUnit(AppDatabase database, String unitName) {
+        AppUser actor = SessionManager.require(
+                database, SessionManager.Permission.MANAGE_INVENTORY);
+        String normalized = unitName == null ? "" : unitName.trim();
+        if (normalized.isEmpty() || normalized.length() > 40) {
+            throw new IllegalArgumentException("اسم الوحدة مطلوب وبحد أقصى 40 حرفاً");
+        }
+        final Unit[] result = new Unit[1];
+        database.runInTransaction(() -> {
+            Unit existing = database.inventoryDao().getUnitByName(normalized);
+            if (existing != null) {
+                result[0] = existing;
+                return;
+            }
+            Unit unit = new Unit();
+            unit.unitId = java.util.UUID.randomUUID().toString();
+            unit.unitName = normalized;
+            database.inventoryDao().insertUnitIfMissing(unit);
+            AccountingAccounts.audit(database, actor.userId, "CREATE", "UNIT",
+                    unit.unitId, "إضافة وحدة قياس " + normalized,
+                    System.currentTimeMillis());
+            result[0] = unit;
+        });
+        return result[0];
+    }
 }

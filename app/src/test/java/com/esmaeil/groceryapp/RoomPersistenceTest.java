@@ -1025,6 +1025,23 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void customUnitCatalogIsCaseInsensitiveAndAudited() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            UnitCatalogService.ensureStandardUnits(database);
+            assertEquals(8, database.inventoryDao().getAllUnits().size());
+            Unit first = UnitCatalogService.addCustomUnit(database, "صندوق");
+            Unit repeated = UnitCatalogService.addCustomUnit(database, "صندوق");
+            assertEquals(first.unitId, repeated.unitId);
+            assertEquals("صندوق", database.inventoryDao().getUnitName(first.unitId));
+            assertEquals(9, database.inventoryDao().getAllUnits().size());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void createItemAcceptsFractionalOpeningStockAndPersistsBaseUnit() {
         AppDatabase database = openDatabase();
         try {

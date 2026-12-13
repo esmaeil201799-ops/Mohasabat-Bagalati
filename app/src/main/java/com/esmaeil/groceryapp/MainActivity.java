@@ -783,11 +783,14 @@ public class MainActivity extends AppCompatActivity {
     private void showItemActions(InventoryItem item) {
         new AlertDialog.Builder(this)
                 .setTitle(item.itemName)
-                .setItems(new String[]{"تعديل البيانات", "تسجيل رصيد افتتاحي", "إلغاء تنشيط"},
+                .setItems(new String[]{"تعديل البيانات", "إدارة وحدات الصنف",
+                        "تسجيل رصيد افتتاحي", "إلغاء تنشيط"},
                         (dialog, which) -> {
                             if (which == 0) {
                                 showItemEditor(item);
                             } else if (which == 1) {
+                                showUnitConversionManagement(item);
+                            } else if (which == 2) {
                                 showOpeningStockDialog(item);
                             } else {
                                 new AlertDialog.Builder(this)
@@ -818,6 +821,122 @@ public class MainActivity extends AppCompatActivity {
                         })
                 .setNegativeButton("إغلاق", null)
                 .show();
+    }
+
+    private void showUnitConversionManagement(InventoryItem item) {
+        databaseExecutor.execute(() -> {
+            try {
+                List<Unit> allUnits = database.inventoryDao().getAllUnits();
+                ArrayList<Unit> selectable = new ArrayList<>();
+                ArrayList<String> labels = new ArrayList<>();
+                for (Unit unit : allUnits) {
+                    if (unit.unitId == null || unit.unitId.equals(item.baseUnitId)) {
+                        continue;
+                    }
+                    UnitConversion conversion = database.inventoryDao()
+                            .getUnitConversionForManagement(item.itemId, unit.unitId);
+                    selectable.add(unit);
+                    String label = unit.unitName;
+                    if (conversion != null) {
+                        label += conversion.isActive ? " — معامل التحويل: "
+                                + QuantityMath.fromScaled(conversion.baseUnitsPerUnitScaled)
+                                .stripTrailingZeros().toPlainString() : " — موقوف (اضغط لإعادة التفعيل)";
+                    } else {
+                        label += " — غير مربوط";
+                    }
+                    labels.add(label);
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing()) {
+                        return;
+                    }
+                    AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                            .setTitle("وحدات الصنف: " + item.itemName)
+                            .setItems(labels.toArray(new String[0]),
+                                    (dialog, which) -> showUnitConversionEditor(item,
+                                            selectable.get(which)))
+                            .setNegativeButton("إغلاق", null);
+                    builder.setPositiveButton("إضافة وحدة مخصصة",
+                            (dialog, which) -> showCustomUnitDialog(item));
+                    if (selectable.isEmpty()) {
+                        builder.setMessage("لا توجد وحدات إضافية؛ أضف وحدة مخصصة للمتابعة.");
+                    }
+                    builder.show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل وحدات الصنف", exception);
+            }
+        });
+    }
+
+    private void showCustomUnitDialog(InventoryItem item) {
+        EditText input = new EditText(this);
+        input.setHint("اسم الوحدة الجديدة");
+        new AlertDialog.Builder(this).setTitle("إضافة وحدة قياس")
+                .setView(input).setNegativeButton("إلغاء", null)
+                .setPositiveButton("إضافة", (dialog, which) ->
+                        databaseExecutor.execute(() -> {
+                            try {
+                                UnitCatalogService.addCustomUnit(database,
+                                        input.getText().toString());
+                                runOnUiThread(() -> showUnitConversionManagement(item));
+                            } catch (RuntimeException exception) {
+                                showDatabaseError("تعذر إضافة الوحدة", exception);
+                            }
+                        })).show();
+    }
+
+    private void showUnitConversionEditor(InventoryItem item, Unit unit) {
+        databaseExecutor.execute(() -> {
+            try {
+                UnitConversion existing = database.inventoryDao()
+                        .getUnitConversionForManagement(item.itemId, unit.unitId);
+                runOnUiThread(() -> {
+                    EditText factor = new EditText(this);
+                    factor.setHint("عدد " + item.itemName + " بوحدته الأساسية في 1 " + unit.unitName);
+                    factor.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                            | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                    if (existing != null && existing.baseUnitsPerUnitScaled > 0) {
+                        factor.setText(QuantityMath.fromScaled(existing.baseUnitsPerUnitScaled)
+                                .stripTrailingZeros().toPlainString());
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("تحويل " + unit.unitName + " إلى " + item.itemName)
+                            .setMessage("مثال: إذا كان الكرتون يحتوي 12 حبة، أدخل 12.")
+                            .setView(factor).setNegativeButton("إلغاء", null)
+                            .setPositiveButton("حفظ التحويل", (dialog, which) ->
+                                    databaseExecutor.execute(() -> {
+                                        try {
+                                            java.math.BigDecimal value = new java.math.BigDecimal(
+                                                    factor.getText().toString().trim());
+                                            long scaled = QuantityMath.toScaled(value);
+                                            if (scaled <= 0) {
+                                                throw new IllegalArgumentException(
+                                                        "معامل التحويل يجب أن يكون موجباً");
+                                            }
+                                            InventoryCatalogService service =
+                                                    new InventoryCatalogService(database);
+                                            if (existing == null) {
+                                                service.createUnitConversion(item.itemId,
+                                                        unit.unitId, scaled, "إضافة معامل تحويل");
+                                            } else {
+                                                service.updateUnitConversion(item.itemId,
+                                                        unit.unitId, scaled, true,
+                                                        "تحديث معامل التحويل وإعادة تفعيله");
+                                            }
+                                            runOnUiThread(() -> {
+                                                showMessage("تم حفظ معامل تحويل الوحدة");
+                                                showUnitConversionManagement(item);
+                                            });
+                                        } catch (RuntimeException exception) {
+                                            showDatabaseError("تعذر حفظ معامل التحويل", exception);
+                                        }
+                                    })).show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل معامل التحويل", exception);
+            }
+        });
     }
 
     private void showItemEditor(InventoryItem existing) {
