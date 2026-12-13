@@ -109,6 +109,28 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void closedAccountingDayBlocksLaterJournalPostingAndIsAudited() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            PeriodCloseService service = new PeriodCloseService(database);
+            service.closeDay("2025-01-31");
+            assertTrue(service.isDayClosed("2025-01-31"));
+            boolean rejected = false;
+            try {
+                PeriodCloseService.assertPostingAllowed(database, "2025-01-31T12:00:00.000Z");
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            assertTrue(rejected);
+            assertEquals(1, database.erpDao().countAuditEventsForEntity(
+                    "ACCOUNTING_DAY", "2025-01-31"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void closedAccountingMonthBlocksLaterJournalPostingAndIsAudited() {
         AppDatabase database = openDatabase();
         try {
