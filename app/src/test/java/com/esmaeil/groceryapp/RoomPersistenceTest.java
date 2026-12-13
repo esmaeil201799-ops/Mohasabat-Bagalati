@@ -1049,9 +1049,12 @@ public class RoomPersistenceTest {
             StockMovement movement = database.inventoryDao().getMovementByReference(
                     "created-fractional-item-key", "OPENING_STOCK");
             assertEquals(375_000L, movement.quantityChangeScaled);
-            assertBalancedJournal(database, database.accountDao()
-                    .getJournalEntryByReference("OPENING_STOCK",
-                            "created-fractional-item-key").entryId);
+            try (Cursor cursor = database.getOpenHelper().getReadableDatabase().query(
+                    "SELECT entryId FROM journal_entries WHERE referenceType = ? AND referenceId = ?",
+                    new String[]{"OPENING_STOCK", "created-fractional-item-key"})) {
+                assertTrue(cursor.moveToFirst());
+                assertBalancedJournal(database, cursor.getString(0));
+            }
             service.createItem(item, opening, 120, "created-fractional-item-key");
             assertEquals(375_000L,
                     database.inventoryDao().getItem(item.itemId).quantityScaled);
