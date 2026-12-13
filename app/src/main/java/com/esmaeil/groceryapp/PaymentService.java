@@ -1,6 +1,13 @@
 package com.esmaeil.groceryapp;
 
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.util.UUID;
 
 public final class PaymentService {
@@ -47,6 +54,165 @@ public final class PaymentService {
 
     public Payment postSupplierPayment(String invoiceId, long amount, String idempotencyKey) {
         return postInvoicePayment(invoiceId, amount, idempotencyKey, false, null);
+    }
+
+
+    public Payment postCustomerReceiptAcrossInvoices(String partnerId,
+            List<InvoiceAllocation> allocations, String currencyCode, String idempotencyKey) {
+        return postAcrossInvoices(partnerId, allocations, currencyCode, idempotencyKey, true);
+    }
+
+    public Payment postSupplierPaymentAcrossInvoices(String partnerId,
+            List<InvoiceAllocation> allocations, String currencyCode, String idempotencyKey) {
+        return postAcrossInvoices(partnerId, allocations, currencyCode, idempotencyKey, false);
+    }
+
+    private Payment postAcrossInvoices(String partnerId, List<InvoiceAllocation> allocations,
+            String currencyCode, String idempotencyKey, boolean receipt) {
+        AppUser actor = SessionManager.require(database, receipt
+                ? SessionManager.Permission.RECEIVE_PAYMENT : SessionManager.Permission.PAY_SUPPLIER);
+        MoneyCurrency.requireSupported(currencyCode);
+        if (partnerId == null || partnerId.trim().isEmpty() || allocations == null
+                || allocations.isEmpty() || idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("الطرف والفواتير والعملة ومفتاح السند مطلوبة");
+        }
+        String fingerprint = allocationFingerprint(partnerId, allocations, currencyCode, receipt);
+        Payment[] result = new Payment[1];
+        database.runInTransaction(() -> {
+            Payment previous = database.erpDao().getPaymentByIdempotencyKey(idempotencyKey);
+            String requestKey = "payment_allocations_request:" + idempotencyKey;
+            if (previous != null) {
+                if (!fingerprint.equals(database.erpDao().getSetting(requestKey))
+                        || !partnerId.equals(previous.partnerId)
+                        || !currencyCode.equals(previous.currencyCode)
+                        || !(receipt ? "IN" : "OUT").equals(previous.direction)) {
+                    throw new IllegalStateException("مفتاح السند مستخدم لتوزيع مختلف");
+                }
+                result[0] = previous;
+                return;
+            }
+            BusinessPartner partner = database.erpDao().getPartner(partnerId);
+            String expectedType = receipt ? BusinessPartner.TYPE_CUSTOMER : BusinessPartner.TYPE_SUPPLIER;
+            if (partner == null || !partner.isActive || !expectedType.equals(partner.type)) {
+                throw new IllegalArgumentException("العميل أو المورد غير نشط أو نوعه غير مناسب");
+            }
+            Set<String> seen = new HashSet<>();
+            long total = 0;
+            for (InvoiceAllocation allocation : allocations) {
+                if (allocation == null || allocation.invoiceId == null
+                        || allocation.invoiceId.trim().isEmpty() || allocation.amount <= 0
+                        || !seen.add(allocation.invoiceId)) {
+                    throw new IllegalArgumentException("توزيع السند يحتوي فاتورة مكررة أو مبلغاً غير صالح");
+                }
+                Invoice invoice = database.erpDao().getInvoice(allocation.invoiceId);
+                boolean typeMatches = invoice != null && (receipt
+                        ? ("SALE_CASH".equals(invoice.type) || "SALE_CREDIT".equals(invoice.type)
+                                || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type))
+                        : ("PURCHASE".equals(invoice.type)
+                                || OpeningBalanceService.SUPPLIER_PAYABLE.equals(invoice.type)));
+                if (!typeMatches || !"POSTED".equals(invoice.status)
+                        || !partnerId.equals(invoice.partnerId)
+                        || !currencyCode.equals(invoice.currencyCode)) {
+                    throw new IllegalArgumentException("الفاتورة غير مرحلة أو لا تتبع الطرف والعملة المحددين");
+                }
+                long outstanding = invoice.total - invoice.paid - invoice.returnedAmount;
+                if (outstanding <= 0 || allocation.amount > outstanding) {
+                    throw new IllegalArgumentException("مبلغ التوزيع يتجاوز المستحق في الفاتورة " + invoice.invoiceId);
+                }
+                total = FinancialMath.add(total, allocation.amount);
+            }
+            if (total <= 0 || (!receipt && database.erpDao().getCashBalance(currencyCode) < total)) {
+                throw new IllegalStateException("المبلغ غير صالح أو رصيد الصندوق غير كافٍ");
+            }
+            long now = System.currentTimeMillis();
+            CashBox cashBox = AccountingAccounts.cashBox(database, currencyCode, now);
+            String cashAccount = AccountingAccounts.account(database, "system-cash",
+                    "الصندوق", "ASSET", currencyCode);
+            String partnerAccount = AccountingAccounts.account(database,
+                    receipt ? "system-receivables" : "system-payables",
+                    receipt ? "ذمم العملاء" : "ذمم الموردين",
+                    receipt ? "ASSET" : "LIABILITY", currencyCode);
+            JournalEntry entry = AccountingAccounts.newEntry(database,
+                    receipt ? "سند قبض موزع " + idempotencyKey : "سند سداد موزع " + idempotencyKey,
+                    receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", idempotencyKey, total);
+            List<JournalLine> lines = new ArrayList<>();
+            lines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
+                    receipt ? total : 0, receipt ? 0 : total));
+            lines.add(AccountingAccounts.line(entry.entryId, partnerAccount, partnerId,
+                    receipt ? 0 : total, receipt ? total : 0));
+
+            Payment payment = new Payment();
+            payment.paymentId = UUID.randomUUID().toString();
+            payment.idempotencyKey = idempotencyKey;
+            payment.direction = receipt ? "IN" : "OUT";
+            payment.currencyCode = currencyCode;
+            payment.partnerId = partnerId;
+            payment.cashBoxId = cashBox.cashBoxId;
+            payment.journalEntryId = entry.entryId;
+            payment.amount = total;
+            payment.createdAt = now;
+            database.erpDao().insertPayment(payment);
+
+            CashMovement movement = new CashMovement();
+            movement.movementId = UUID.randomUUID().toString();
+            movement.cashBoxId = cashBox.cashBoxId;
+            movement.referenceType = receipt ? "RECEIPT" : "SUPPLIER_PAYMENT";
+            movement.referenceId = payment.paymentId;
+            movement.amount = receipt ? total : -total;
+            movement.createdAt = now;
+            database.erpDao().insertCashMovement(movement);
+
+            JSONArray allocationJson = new JSONArray();
+            for (InvoiceAllocation allocation : allocations) {
+                Invoice invoice = database.erpDao().getInvoice(allocation.invoiceId);
+                invoice.paid = FinancialMath.add(invoice.paid, allocation.amount);
+                invoice.paymentStatus = invoice.paid >= invoice.total - invoice.returnedAmount
+                        ? "PAID" : "PARTIAL";
+                if (database.erpDao().updateInvoice(invoice) != 1) {
+                    throw new IllegalStateException("تعذر تحديث الفاتورة بعد توزيع السند");
+                }
+                JSONObject row = new JSONObject();
+                try {
+                    row.put("invoiceId", allocation.invoiceId);
+                    row.put("amount", allocation.amount);
+                } catch (JSONException exception) {
+                    throw new IllegalStateException("تعذر حفظ تفاصيل تخصيص السند", exception);
+                }
+                allocationJson.put(row);
+            }
+            database.erpDao().putSetting("payment_allocations:" + payment.paymentId,
+                    allocationJson.toString());
+            database.erpDao().putSetting(requestKey, fingerprint);
+            AccountingEngine.postLines(database, entry, lines);
+            AccountingAccounts.audit(database, actor.userId, "POST", "PAYMENT",
+                    payment.paymentId, receipt ? "سند قبض موزع على عدة فواتير"
+                            : "سند سداد موزع على عدة فواتير", now);
+            result[0] = payment;
+        });
+        return result[0];
+    }
+
+    private static String allocationFingerprint(String partnerId, List<InvoiceAllocation> allocations,
+                                                 String currency, boolean receipt) {
+        StringBuilder value = new StringBuilder(partnerId).append('|').append(currency)
+                .append('|').append(receipt);
+        for (InvoiceAllocation allocation : allocations) {
+            if (allocation == null) {
+                value.append("|null");
+            } else {
+                value.append('|').append(allocation.invoiceId).append(':').append(allocation.amount);
+            }
+        }
+        return value.toString();
+    }
+
+    public static final class InvoiceAllocation {
+        public final String invoiceId;
+        public final long amount;
+        public InvoiceAllocation(String invoiceId, long amount) {
+            this.invoiceId = invoiceId;
+            this.amount = amount;
+        }
     }
 
     public void setSettlementDiscountEnabled(boolean enabled) {
@@ -265,9 +431,16 @@ public final class PaymentService {
 
             Payment original = database.erpDao().getPayment(paymentId);
             if (original == null || original.amount <= 0
-                    || !("IN".equals(original.direction) || "OUT".equals(original.direction))
-                    || original.invoiceId == null || original.invoiceId.trim().isEmpty()) {
+                    || !("IN".equals(original.direction) || "OUT".equals(original.direction))) {
                 throw new IllegalArgumentException("السند الأصلي غير موجود أو سبق عكسه");
+            }
+            if (original.invoiceId == null) {
+                String allocationData = database.erpDao().getSetting("payment_allocations:" + paymentId);
+                if (allocationData == null) {
+                    throw new IllegalStateException("السند غير مرتبط بفاتورة مفردة ولا يملك تفاصيل توزيع محفوظة");
+                }
+                result[0] = reverseAllocatedPayment(original, allocationData, reason.trim(), actor);
+                return;
             }
             boolean receipt = "IN".equals(original.direction);
             Invoice invoice = database.erpDao().getInvoice(original.invoiceId);
@@ -364,6 +537,101 @@ public final class PaymentService {
             result[0] = reversal;
         });
         return result[0];
+    }
+
+
+    private Payment reverseAllocatedPayment(Payment original, String allocationData,
+                                             String reason, AppUser actor) {
+        boolean receipt = "IN".equals(original.direction);
+        JournalEntry originalEntry = original.journalEntryId == null ? null
+                : database.accountDao().getJournalEntry(original.journalEntryId);
+        CashMovement originalMovement = database.erpDao().getCashMovementByReference(
+                receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", original.paymentId);
+        CashBox cashBox = original.cashBoxId == null ? null
+                : database.erpDao().getCashBox(original.cashBoxId);
+        if (originalEntry == null || !originalEntry.isPosted
+                || originalEntry.totalDebit != original.amount
+                || originalEntry.totalCredit != original.amount
+                || originalMovement == null || cashBox == null
+                || !original.currencyCode.equals(cashBox.currencyCode)
+                || (receipt && database.erpDao().getCashBalance(original.currencyCode) < original.amount)) {
+            throw new IllegalStateException("لا يمكن عكس السند الموزع بسبب عدم تطابق القيد أو الصندوق");
+        }
+        try {
+            JSONArray allocations = new JSONArray(allocationData);
+            long allocatedTotal = 0;
+            List<Invoice> invoices = new ArrayList<>();
+            List<Long> amounts = new ArrayList<>();
+            for (int i = 0; i < allocations.length(); i++) {
+                JSONObject row = allocations.getJSONObject(i);
+                Invoice invoice = database.erpDao().getInvoice(row.getString("invoiceId"));
+                long amount = row.getLong("amount");
+                if (invoice == null || !"POSTED".equals(invoice.status)
+                        || !original.partnerId.equals(invoice.partnerId)
+                        || !original.currencyCode.equals(invoice.currencyCode)
+                        || amount <= 0 || invoice.paid < amount) {
+                    throw new IllegalStateException("تعذر مطابقة توزيع السند مع أرصدة الفواتير");
+                }
+                invoices.add(invoice);
+                amounts.add(amount);
+                allocatedTotal = FinancialMath.add(allocatedTotal, amount);
+            }
+            if (allocatedTotal != original.amount || invoices.isEmpty()) {
+                throw new IllegalStateException("إجمالي التوزيع لا يطابق قيمة السند");
+            }
+            long now = System.currentTimeMillis();
+            String cashAccount = AccountingAccounts.account(database, "system-cash",
+                    "الصندوق", "ASSET", original.currencyCode);
+            String partnerAccount = AccountingAccounts.account(database,
+                    receipt ? "system-receivables" : "system-payables",
+                    receipt ? "ذمم العملاء" : "ذمم الموردين",
+                    receipt ? "ASSET" : "LIABILITY", original.currencyCode);
+            JournalEntry entry = AccountingAccounts.newEntry(database,
+                    "عكس سند موزع " + original.paymentId + " — " + reason,
+                    "PAYMENT_REVERSAL", original.paymentId, original.amount);
+            List<JournalLine> lines = new ArrayList<>();
+            lines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
+                    receipt ? 0 : original.amount, receipt ? original.amount : 0));
+            lines.add(AccountingAccounts.line(entry.entryId, partnerAccount, original.partnerId,
+                    receipt ? original.amount : 0, receipt ? 0 : original.amount));
+
+            Payment reversal = new Payment();
+            reversal.paymentId = UUID.randomUUID().toString();
+            reversal.idempotencyKey = "PAYMENT_REVERSAL:" + original.paymentId;
+            reversal.direction = receipt ? "REVERSAL_IN" : "REVERSAL_OUT";
+            reversal.currencyCode = original.currencyCode;
+            reversal.partnerId = original.partnerId;
+            reversal.cashBoxId = original.cashBoxId;
+            reversal.journalEntryId = entry.entryId;
+            reversal.amount = original.amount;
+            reversal.createdAt = now;
+            database.erpDao().insertPayment(reversal);
+
+            CashMovement movement = new CashMovement();
+            movement.movementId = UUID.randomUUID().toString();
+            movement.cashBoxId = original.cashBoxId;
+            movement.referenceType = "PAYMENT_REVERSAL";
+            movement.referenceId = reversal.paymentId;
+            movement.amount = receipt ? -original.amount : original.amount;
+            movement.createdAt = now;
+            database.erpDao().insertCashMovement(movement);
+
+            for (int i = 0; i < invoices.size(); i++) {
+                Invoice invoice = invoices.get(i);
+                invoice.paid -= amounts.get(i);
+                invoice.paymentStatus = invoice.paid >= invoice.total - invoice.returnedAmount
+                        ? "PAID" : (invoice.paid > 0 ? "PARTIAL" : "UNPAID");
+                if (database.erpDao().updateInvoice(invoice) != 1) {
+                    throw new IllegalStateException("تعذر عكس تخصيص السند على الفاتورة");
+                }
+            }
+            AccountingEngine.postLines(database, entry, lines);
+            AccountingAccounts.audit(database, actor.userId, "REVERSE", "PAYMENT",
+                    original.paymentId, "عكس سند موزع. السبب: " + reason, now);
+            return reversal;
+        } catch (JSONException exception) {
+            throw new IllegalStateException("تفاصيل توزيع السند تالفة؛ لم تُعكس العملية", exception);
+        }
     }
 
 }

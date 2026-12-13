@@ -1716,4 +1716,60 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void oneReceiptAllocatesAcrossInvoicesAndReversesAtomically() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner customer = createPartner(database, "multi-allocation-customer",
+                    BusinessPartner.TYPE_CUSTOMER);
+            Invoice first = new Invoice();
+            first.invoiceId = "multi-allocation-invoice-a";
+            first.idempotencyKey = "multi-allocation-a-key";
+            first.requestFingerprint = "multi-allocation-a";
+            first.type = "SALE_CREDIT";
+            first.partnerId = customer.partnerId;
+            first.issuedAt = System.currentTimeMillis();
+            first.currencyCode = MoneyCurrency.YER;
+            first.total = 100;
+            first.status = "POSTED";
+            database.erpDao().insertInvoice(first);
+            Invoice second = new Invoice();
+            second.invoiceId = "multi-allocation-invoice-b";
+            second.idempotencyKey = "multi-allocation-b-key";
+            second.requestFingerprint = "multi-allocation-b";
+            second.type = "SALE_CREDIT";
+            second.partnerId = customer.partnerId;
+            second.issuedAt = System.currentTimeMillis();
+            second.currencyCode = MoneyCurrency.YER;
+            second.total = 150;
+            second.status = "POSTED";
+            database.erpDao().insertInvoice(second);
+
+            PaymentService service = new PaymentService(database);
+            Payment receipt = service.postCustomerReceiptAcrossInvoices(customer.partnerId,
+                    Arrays.asList(
+                            new PaymentService.InvoiceAllocation(first.invoiceId, 40),
+                            new PaymentService.InvoiceAllocation(second.invoiceId, 60)),
+                    MoneyCurrency.YER, "multi-allocation-receipt");
+            assertNull(receipt.invoiceId);
+            assertEquals(100L, receipt.amount);
+            assertEquals(40L, database.erpDao().getInvoice(first.invoiceId).paid);
+            assertEquals(60L, database.erpDao().getInvoice(second.invoiceId).paid);
+            assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, receipt.journalEntryId);
+
+            Payment reversal = service.reversePayment(receipt.paymentId,
+                    "تصحيح سند موزع على فاتورتين");
+            assertEquals(0L, database.erpDao().getInvoice(first.invoiceId).paid);
+            assertEquals(0L, database.erpDao().getInvoice(second.invoiceId).paid);
+            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertBalancedJournal(database, reversal.journalEntryId);
+            assertEquals(reversal.paymentId, service.reversePayment(receipt.paymentId,
+                    "إعادة محاولة عكس").paymentId);
+        } finally {
+            database.close();
+        }
+    }
+
 }
