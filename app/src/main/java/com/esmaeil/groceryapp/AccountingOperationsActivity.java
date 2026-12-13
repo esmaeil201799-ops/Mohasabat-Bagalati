@@ -745,13 +745,21 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 ArrayList<InvoiceLine> returnable = new ArrayList<>();
                 ArrayList<String> labels = new ArrayList<>();
                 for (InvoiceLine line : lines) {
-                    long returned = database.erpDao().getReturnedQuantity(line.lineId);
-                    long remaining = line.quantity - returned;
-                    if (remaining > 0) {
+                    long originalBaseScaled = line.baseQuantityScaled > 0
+                            ? line.baseQuantityScaled
+                            : QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity));
+                    long returnedScaled = database.erpDao().getReturnedQuantityScaled(line.lineId);
+                    if (returnedScaled < originalBaseScaled) {
                         returnable.add(line);
                         InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                        String unit = item == null ? ""
+                                : database.inventoryDao().getUnitName(item.baseUnitId);
+                        long remainingScaled = originalBaseScaled - returnedScaled;
                         labels.add((item == null ? line.itemId : item.itemName)
-                                + " — متاح للمرتجع: " + remaining);
+                                + " — المتبقي للمرتجع: "
+                                + QuantityMath.fromScaled(remainingScaled)
+                                .stripTrailingZeros().toPlainString()
+                                + (unit == null ? "" : " " + unit));
                     }
                 }
                 runOnUiThread(() -> {
@@ -776,10 +784,13 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 InventoryItem item = database.inventoryDao().getItem(line.itemId);
-                long returned = database.erpDao().getReturnedQuantity(line.lineId);
-                long remaining = line.quantity - returned;
+                long originalBaseScaled = line.baseQuantityScaled > 0
+                        ? line.baseQuantityScaled
+                        : QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity));
+                long returnedScaled = database.erpDao().getReturnedQuantityScaled(line.lineId);
+                long remainingScaled = Math.max(0L, originalBaseScaled - returnedScaled);
                 runOnUiThread(() -> showReturnQuantity(
-                        invoice, line, saleReturn, item, remaining));
+                        invoice, line, saleReturn, item, remainingScaled));
             } catch (RuntimeException exception) {
                 showError("تعذر قراءة الكمية المتبقية", exception);
             }
@@ -787,9 +798,15 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
     }
 
     private void showReturnQuantity(Invoice invoice, InvoiceLine line, boolean saleReturn,
-                                   InventoryItem item, long remaining) {
+                                   InventoryItem item, long remainingScaled) {
         LinearLayout form = createForm();
-        EditText quantity = addField(form, "الكمية (المتبقي " + remaining + ")", true);
+        String unit = item == null ? null : database.inventoryDao().getUnitName(item.baseUnitId);
+        String unitLabel = unit == null ? "الوحدة الأساسية" : unit;
+        EditText quantity = new EditText(this);
+        quantity.setHint("الكمية المرتجعة بـ " + unitLabel + " (المتبقي "
+                + QuantityMath.fromScaled(remainingScaled).stripTrailingZeros().toPlainString() + ")");
+        quantity.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(quantity);
         CheckBox restock = new CheckBox(this);
         restock.setText("إعادة الصنف الصالح إلى المخزون");
         restock.setChecked(true);
@@ -804,20 +821,25 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 .create();
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
-                    long count;
+                    java.math.BigDecimal entered;
+                    long enteredScaled;
                     try {
-                        count = parsePositive(quantity.getText().toString());
-                    } catch (IllegalArgumentException exception) {
-                        showMessage(exception.getMessage());
+                        entered = new java.math.BigDecimal(quantity.getText().toString().trim());
+                        enteredScaled = QuantityMath.toScaled(entered);
+                        if (enteredScaled <= 0) {
+                            throw new IllegalArgumentException("الكمية يجب أن تكون موجبة");
+                        }
+                    } catch (RuntimeException exception) {
+                        showMessage("أدخل كمية مرتجع موجبة حتى ست منازل عشرية");
                         return;
                     }
-                    if (count > remaining) {
+                    if (enteredScaled > remainingScaled) {
                         showMessage("الكمية أكبر من المتبقي في الفاتورة الأصلية");
                         return;
                     }
                     boolean returnToStock = saleReturn && restock.isChecked();
                     String fingerprint = invoice.invoiceId + "|" + line.lineId + "|"
-                            + count + "|" + returnToStock;
+                            + enteredScaled + "|" + returnToStock;
                     String operationKey;
                     try {
                         operationKey = pendingKey(saleReturn ? "sale-return" : "purchase-return",
@@ -830,7 +852,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                     databaseExecutor.execute(() -> {
                         try {
                             ReturnService.ReturnLine request = new ReturnService.ReturnLine(
-                                    line.lineId, count, returnToStock);
+                                    line.lineId, entered, null, returnToStock);
                             Invoice result = saleReturn
                                     ? new ReturnService(database).returnSale(invoice.invoiceId,
                                             Arrays.asList(request), operationKey)
@@ -841,7 +863,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                             runOnUiThread(() -> {
                                 dialog.dismiss();
                                 showMessage("رُحّل المرتجع " + result.invoiceId
-                                        + " مع أثره المخزني والمالي"
+                                        + " بوحدة الصنف الأساسية مع أثره المخزني والمالي"
                                         + pendingKeyWarning(keyCleared));
                             });
                         } catch (RuntimeException exception) {
