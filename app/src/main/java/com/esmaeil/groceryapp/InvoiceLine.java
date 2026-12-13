@@ -33,6 +33,8 @@ public class InvoiceLine {
     public long conversionFactorScaled;
     @ColumnInfo(defaultValue = "0")
     public long baseQuantityScaled;
+    public String selectedUnitId;
+    public String selectedUnitName;
     public long unitPrice;
     public long transportPerUnit;
     public long costAtPosting;

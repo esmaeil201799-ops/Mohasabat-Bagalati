@@ -15,8 +15,24 @@ public interface InventoryDao {
     @Query("SELECT * FROM inventory_items WHERE itemId = :itemId LIMIT 1")
     InventoryItem getItem(String itemId);
 
-    @Query("SELECT * FROM inventory_items WHERE barcode = :barcode AND isActive = 1 LIMIT 1")
+    @Query("SELECT i.* FROM inventory_items AS i LEFT JOIN item_barcodes AS b "
+            + "ON b.itemId = i.itemId AND b.barcode = :barcode AND b.isActive = 1 "
+            + "WHERE i.isActive = 1 AND (b.barcodeId IS NOT NULL OR "
+            + "(i.barcode = :barcode AND NOT EXISTS (SELECT 1 FROM item_barcodes AS h "
+            + "WHERE h.itemId = i.itemId AND h.barcode = :barcode))) LIMIT 1")
     InventoryItem getItemByBarcode(String barcode);
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    void insertBarcode(ItemBarcode barcode);
+
+    @Query("SELECT * FROM item_barcodes WHERE itemId = :itemId ORDER BY createdAt, barcode")
+    List<ItemBarcode> getBarcodesForItem(String itemId);
+
+    @Query("UPDATE item_barcodes SET isActive = 0 WHERE barcodeId = :barcodeId AND isActive = 1")
+    int disableBarcode(String barcodeId);
+
+    @Query("UPDATE item_barcodes SET isActive = 1 WHERE barcodeId = :barcodeId AND isActive = 0")
+    int enableBarcode(String barcodeId);
 
     @Query("SELECT * FROM stock_movements WHERE movementId = :movementId LIMIT 1")
     StockMovement getMovementById(String movementId);
@@ -31,9 +47,11 @@ public interface InventoryDao {
     @Query("SELECT * FROM inventory_items WHERE isActive = 1 ORDER BY itemName COLLATE NOCASE")
     List<InventoryItem> getAllItems();
 
-    @Query("SELECT * FROM inventory_items WHERE isActive = 1 AND "
-            + "(itemName LIKE '%' || :query || '%' OR barcode LIKE '%' || :query || '%') "
-            + "ORDER BY itemName COLLATE NOCASE")
+    @Query("SELECT DISTINCT i.* FROM inventory_items AS i LEFT JOIN item_barcodes AS b "
+            + "ON b.itemId = i.itemId AND b.isActive = 1 "
+            + "WHERE i.isActive = 1 AND (i.itemName LIKE '%' || :query || '%' "
+            + "OR i.barcode LIKE '%' || :query || '%' "
+            + "OR b.barcode LIKE '%' || :query || '%') ORDER BY i.itemName COLLATE NOCASE")
     List<InventoryItem> searchItems(String query);
 
     @Update

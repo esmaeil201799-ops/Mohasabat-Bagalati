@@ -28,12 +28,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         AuditEvent.class,
         AppSetting.class,
         WorkShift.class,
-        LegacyRecord.class
-}, version = 10, exportSchema = true)
+        LegacyRecord.class,
+        ItemBarcode.class
+}, version = 11, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 10;
+    public static final int SCHEMA_VERSION = 11;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
@@ -47,7 +48,7 @@ public abstract class AppDatabase extends RoomDatabase {
         return Room.databaseBuilder(context.getApplicationContext(),
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -386,6 +387,30 @@ public abstract class AppDatabase extends RoomDatabase {
             database.execSQL("UPDATE inventory_items SET quantityScaled = quantity * 1000000");
             database.execSQL("ALTER TABLE stock_movements ADD COLUMN quantityChangeScaled INTEGER NOT NULL DEFAULT 0");
             database.execSQL("UPDATE stock_movements SET quantityChangeScaled = quantityChange * 1000000");
+        }
+    };
+
+    public static final Migration MIGRATION_10_11 = new Migration(10, 11) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            // Additive-only migration: retain legacy barcode columns and all historical rows.
+            database.execSQL("ALTER TABLE invoice_lines ADD COLUMN selectedUnitId TEXT");
+            database.execSQL("ALTER TABLE invoice_lines ADD COLUMN selectedUnitName TEXT");
+            database.execSQL("ALTER TABLE unit_conversions ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1");
+            database.execSQL("CREATE TABLE IF NOT EXISTS item_barcodes ("
+                    + "barcodeId TEXT NOT NULL PRIMARY KEY, itemId TEXT NOT NULL, "
+                    + "barcode TEXT NOT NULL, isActive INTEGER NOT NULL DEFAULT 1, "
+                    + "createdAt INTEGER NOT NULL DEFAULT 0, "
+                    + "FOREIGN KEY(itemId) REFERENCES inventory_items(itemId) "
+                    + "ON UPDATE NO ACTION ON DELETE RESTRICT)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_item_barcodes_barcode "
+                    + "ON item_barcodes(barcode)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_item_barcodes_itemId "
+                    + "ON item_barcodes(itemId)");
+            database.execSQL("INSERT INTO item_barcodes "
+                    + "(barcodeId, itemId, barcode, isActive, createdAt) "
+                    + "SELECT 'legacy-barcode-' || itemId, itemId, barcode, 1, 0 "
+                    + "FROM inventory_items WHERE barcode IS NOT NULL AND TRIM(barcode) <> ''");
         }
     };
 

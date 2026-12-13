@@ -28,4 +28,6 @@ public class UnitConversion {
     public long baseUnitsPerUnit;
     @androidx.room.ColumnInfo(defaultValue = "0")
     public long baseUnitsPerUnitScaled;
+    @androidx.room.ColumnInfo(defaultValue = "1")
+    public boolean isActive = true;
 }

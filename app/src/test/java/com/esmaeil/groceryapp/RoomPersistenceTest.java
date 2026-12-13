@@ -392,7 +392,7 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void migrationsThroughVersionTenPreserveUserStockAndAddScaledFields()
+    public void migrationsThroughVersionElevenPreserveUserStockAndAddBarcodeHistory()
             throws IOException {
         createVersionSixDatabase();
         SQLiteDatabase versionSix = SQLiteDatabase.openDatabase(
@@ -404,7 +404,7 @@ public class RoomPersistenceTest {
         versionSix.execSQL("INSERT INTO inventory_items "
                 + "(itemId, itemName, barcode, category, baseUnitId, quantity, "
                 + "purchasePriceAverage, sellingPrice, minStockAlert, expiryDate) "
-                + "VALUES ('scaled-legacy-item', 'Legacy stock', NULL, 'General', "
+                + "VALUES ('scaled-legacy-item', 'Legacy stock', 'legacy-scaled-barcode', 'General', "
                 + "NULL, 9, 15, 20, 0, NULL)");
         versionSix.close();
 
@@ -467,6 +467,56 @@ public class RoomPersistenceTest {
         assertTrue(hasEnteredScaled);
         assertTrue(hasFactorScaled);
         assertTrue(hasBaseScaled);
+
+        Cursor selectedUnitColumns = migrated.query("PRAGMA table_info(invoice_lines)");
+        boolean hasSelectedUnitId = false;
+        boolean hasSelectedUnitName = false;
+        try {
+            while (selectedUnitColumns.moveToNext()) {
+                hasSelectedUnitId |= "selectedUnitId".equals(selectedUnitColumns.getString(1));
+                hasSelectedUnitName |= "selectedUnitName".equals(selectedUnitColumns.getString(1));
+            }
+        } finally {
+            selectedUnitColumns.close();
+        }
+        assertTrue(hasSelectedUnitId);
+        assertTrue(hasSelectedUnitName);
+
+        Cursor conversionColumns = migrated.query("PRAGMA table_info(unit_conversions)");
+        boolean hasActiveConversion = false;
+        try {
+            while (conversionColumns.moveToNext()) {
+                hasActiveConversion |= "isActive".equals(conversionColumns.getString(1));
+            }
+        } finally {
+            conversionColumns.close();
+        }
+        assertTrue(hasActiveConversion);
+
+        Cursor barcode = migrated.query("SELECT itemId, barcode, isActive FROM item_barcodes "
+                + "WHERE barcode = 'legacy-scaled-barcode'");
+        try {
+            assertTrue(barcode.moveToFirst());
+            assertEquals("scaled-legacy-item", barcode.getString(0));
+            assertEquals("legacy-scaled-barcode", barcode.getString(1));
+            assertEquals(1, barcode.getInt(2));
+        } finally {
+            barcode.close();
+        }
+
+        ItemBarcode additional = new ItemBarcode();
+        additional.barcodeId = "scaled-item-extra-barcode";
+        additional.itemId = "scaled-legacy-item";
+        additional.barcode = "extra-scaled-barcode";
+        additional.createdAt = 456;
+        database.inventoryDao().insertBarcode(additional);
+        assertEquals("scaled-legacy-item",
+                database.inventoryDao().getItemByBarcode("extra-scaled-barcode").itemId);
+        assertEquals(2, database.inventoryDao().getBarcodesForItem("scaled-legacy-item").size());
+        assertEquals(1, database.inventoryDao().disableBarcode(additional.barcodeId));
+        assertNull(database.inventoryDao().getItemByBarcode("extra-scaled-barcode"));
+        assertEquals(2, database.inventoryDao().getBarcodesForItem("scaled-legacy-item").size());
+        database.close();
     }
 
     @Test
