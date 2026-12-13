@@ -1,10 +1,10 @@
 package com.esmaeil.groceryapp;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
 
 public final class SaleService {
@@ -71,12 +71,12 @@ public final class SaleService {
             List<InventoryItem> items = new ArrayList<>();
             List<Long> conversionFactors = new ArrayList<>();
             List<Long> baseQuantities = new ArrayList<>();
-            Set<String> itemIds = new HashSet<>();
+            Map<String, Long> requestedByItem = new HashMap<>();
             long total = 0;
             long cost = 0;
             for (SaleLine line : requestedLines) {
                 if (line == null || line.itemId == null || line.itemId.trim().isEmpty()
-                        || line.quantityScaled <= 0 || !itemIds.add(line.itemId)) {
+                        || line.quantityScaled <= 0) {
                     throw new IllegalArgumentException(
                             "كل صنف يجب أن يكون فريدًا وذا كمية موجبة");
                 }
@@ -88,18 +88,27 @@ public final class SaleService {
                 }
                 long factorScaled = ItemQuantity.factorFor(database, item, line.selectedUnitId);
                 long baseQuantityScaled = QuantityMath.convertToBase(line.quantityScaled, factorScaled);
-                if (item.sellingPrice <= 0 || item.purchasePriceAverage < 0
-                        || item.quantityScaled < baseQuantityScaled) {
+                if (item.sellingPrice <= 0 || item.purchasePriceAverage < 0) {
                     throw new IllegalStateException(
                             "السعر غير صالح أو الكمية المتاحة غير كافية للصنف " + item.itemName);
                 }
                 items.add(item);
                 conversionFactors.add(factorScaled);
                 baseQuantities.add(baseQuantityScaled);
+                requestedByItem.put(line.itemId, Math.addExact(
+                        requestedByItem.getOrDefault(line.itemId, 0L), baseQuantityScaled));
                 total = FinancialMath.add(total,
                         QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled));
                 cost = FinancialMath.add(cost, InventoryEngine.valueAtAverageCostScaled(
                         baseQuantityScaled, item.purchasePriceAverage));
+            }
+
+            for (Map.Entry<String, Long> requested : requestedByItem.entrySet()) {
+                InventoryItem stockItem = database.inventoryDao().getItem(requested.getKey());
+                if (stockItem == null || stockItem.quantityScaled < requested.getValue()) {
+                    throw new IllegalStateException("المخزون المتاح لا يكفي للصنف "
+                            + (stockItem == null ? requested.getKey() : stockItem.itemName));
+                }
             }
 
             long amountPaid = payFullAmount ? total : paid;
@@ -164,6 +173,7 @@ public final class SaleService {
 
             List<InvoiceLine> invoiceLines = new ArrayList<>();
             List<StockMovement> movements = new ArrayList<>();
+            Map<String, Long> remainingByItem = new HashMap<>();
             for (int i = 0; i < requestedLines.size(); i++) {
                 SaleLine request = requestedLines.get(i);
                 InventoryItem item = items.get(i);
@@ -185,13 +195,16 @@ public final class SaleService {
                 line.lineTotal = QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled);
                 invoiceLines.add(line);
 
-                long remainingScaled = QuantityMath.subtractStock(item.quantityScaled, baseQuantityScaled);
+                long availableScaled = remainingByItem.containsKey(item.itemId)
+                        ? remainingByItem.get(item.itemId) : item.quantityScaled;
+                long remainingScaled = QuantityMath.subtractStock(availableScaled, baseQuantityScaled);
                 if (database.inventoryDao().decreaseStockScaled(item.itemId,
                         QuantityMath.wholeUnitsFloor(remainingScaled), remainingScaled,
                         baseQuantityScaled) != 1) {
                     throw new IllegalStateException(
                             "تغير المخزون أثناء البيع؛ لم تُحفظ الفاتورة");
                 }
+                remainingByItem.put(item.itemId, remainingScaled);
                 StockMovement movement = new StockMovement();
                 movement.movementId = UUID.randomUUID().toString();
                 movement.itemId = item.itemId;

@@ -92,10 +92,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="الكمية"
-            android:inputType="number"
+            android:inputType="numberDecimal|numberSigned"
             android:padding="14dp"
             android:layout_marginBottom="8dp"
             android:background="#FFFFFF" />
+        <Spinner
+            android:id="@+id/spSaleUnit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp" />
         <Button
             android:id="@+id/btnAddSaleLine"
             android:layout_width="match_parent"

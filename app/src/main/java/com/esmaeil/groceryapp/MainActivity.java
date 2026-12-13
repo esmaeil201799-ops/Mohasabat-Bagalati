@@ -53,6 +53,9 @@ public class MainActivity extends AppCompatActivity {
     private AppDatabase database;
     private AutoCompleteTextView itemSearch;
     private EditText quantityInput;
+    private Spinner saleUnitInput;
+    private final List<String> saleUnitIds = new ArrayList<>();
+    private ArrayAdapter<String> saleUnitAdapter;
     private TextView cashCollections;
     private TextView todaySales;
     private TextView saleCartSummary;
@@ -80,6 +83,7 @@ public class MainActivity extends AppCompatActivity {
 
         itemSearch = findViewById(R.id.etItemSearch);
         quantityInput = findViewById(R.id.etQuantity);
+        saleUnitInput = findViewById(R.id.spSaleUnit);
         saleCartSummary = findViewById(R.id.tvSaleCart);
         cashCollections = findViewById(R.id.tvCashBalance);
         todaySales = findViewById(R.id.tvTodaySales);
@@ -139,6 +143,11 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
 
+        saleUnitAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+                new ArrayList<>());
+        saleUnitAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        saleUnitInput.setAdapter(saleUnitAdapter);
+
         itemAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_dropdown_item_1line, new ArrayList<>());
         itemSearch.setAdapter(itemAdapter);
@@ -146,6 +155,7 @@ public class MainActivity extends AppCompatActivity {
         itemSearch.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < searchResults.size()) {
                 selectedItem = searchResults.get(position);
+                loadSaleUnits(selectedItem);
             }
         });
         itemSearch.addTextChangedListener(new TextWatcher() {
@@ -155,6 +165,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onTextChanged(CharSequence value, int start, int before, int count) {
                 selectedItem = null;
+                saleUnitIds.clear();
+                saleUnitAdapter.clear();
                 loadItemSuggestions(value.toString());
             }
 
@@ -248,9 +260,9 @@ public class MainActivity extends AppCompatActivity {
             return null;
         }
         try {
-            long quantity = parsePositive(quantityInput.getText().toString());
-            return java.util.Collections.singletonList(
-                    new SaleService.SaleLine(selectedItem.itemId, quantity));
+            java.math.BigDecimal quantity = parsePositiveQuantity(quantityInput.getText().toString());
+            return java.util.Collections.singletonList(new SaleService.SaleLine(
+                    selectedItem.itemId, quantity, selectedSaleUnitId()));
         } catch (IllegalArgumentException exception) {
             showMessage(exception.getMessage());
             return null;
@@ -262,9 +274,9 @@ public class MainActivity extends AppCompatActivity {
             showMessage("اختر صنفًا من نتائج البحث أولًا");
             return;
         }
-        long quantity;
+        java.math.BigDecimal quantity;
         try {
-            quantity = parsePositive(quantityInput.getText().toString());
+            quantity = parsePositiveQuantity(quantityInput.getText().toString());
         } catch (IllegalArgumentException exception) {
             showMessage(exception.getMessage());
             return;
@@ -276,18 +288,23 @@ public class MainActivity extends AppCompatActivity {
         }
         for (int i = 0; i < saleCart.size(); i++) {
             SaleService.SaleLine line = saleCart.get(i);
-            if (line.itemId.equals(selectedItem.itemId)) {
+            if (line.itemId.equals(selectedItem.itemId)
+                    && java.util.Objects.equals(line.selectedUnitId, selectedSaleUnitId())) {
+                long combinedScaled = Math.addExact(line.quantityScaled,
+                        QuantityMath.toScaled(quantity));
                 saleCart.set(i, new SaleService.SaleLine(line.itemId,
-                        FinancialMath.add(line.quantity, quantity)));
+                        QuantityMath.fromScaled(combinedScaled), line.selectedUnitId));
                 saleCartLabels.set(i, selectedItem.itemName + " × "
-                        + (line.quantity + quantity));
+                        + QuantityMath.fromScaled(combinedScaled).stripTrailingZeros().toPlainString()
+                        + " " + selectedSaleUnitName());
                 refreshSaleCartSummary();
                 clearSaleLineInput();
                 return;
             }
         }
-        saleCart.add(new SaleService.SaleLine(selectedItem.itemId, quantity));
-        saleCartLabels.add(selectedItem.itemName + " × " + quantity);
+        saleCart.add(new SaleService.SaleLine(selectedItem.itemId, quantity, selectedSaleUnitId()));
+        saleCartLabels.add(selectedItem.itemName + " × "
+                + quantity.stripTrailingZeros().toPlainString() + " " + selectedSaleUnitName());
         saleCartCurrency = selectedItem.currencyCode;
         refreshSaleCartSummary();
         clearSaleLineInput();
@@ -337,7 +354,8 @@ public class MainActivity extends AppCompatActivity {
                                 .toLowerCase(Locale.ROOT));
                 for (SaleService.SaleLine line : lines) {
                     fingerprintBuilder.append('|').append(line.itemId)
-                            .append(':').append(line.quantity);
+                            .append(':').append(line.quantityScaled)
+                            .append(':').append(line.selectedUnitId);
                 }
                 String fingerprint = fingerprintBuilder.toString();
                 SharedPreferences pendingSale = getSharedPreferences(
@@ -954,6 +972,7 @@ public class MainActivity extends AppCompatActivity {
                     } else {
                         itemSearch.setText(item.itemName);
                         selectedItem = item;
+                        loadSaleUnits(item);
                         itemSearch.dismissDropDown();
                     }
                 });
@@ -1465,6 +1484,57 @@ public class MainActivity extends AppCompatActivity {
     private boolean clearPendingKey(String operation) {
         return getSharedPreferences("pending_operation_" + operation, MODE_PRIVATE)
                 .edit().clear().commit();
+    }
+
+
+    private java.math.BigDecimal parsePositiveQuantity(String raw) {
+        try {
+            java.math.BigDecimal value = new java.math.BigDecimal(raw.trim().replace(',', '.'));
+            if (value.signum() <= 0) throw new NumberFormatException();
+            QuantityMath.toScaled(value);
+            return value;
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw new IllegalArgumentException("أدخل كمية موجبة بحد أقصى ست منازل عشرية");
+        }
+    }
+
+    private String selectedSaleUnitId() {
+        int position = saleUnitInput == null ? -1 : saleUnitInput.getSelectedItemPosition();
+        return position >= 0 && position < saleUnitIds.size() ? saleUnitIds.get(position) : null;
+    }
+
+    private String selectedSaleUnitName() {
+        Object value = saleUnitInput == null ? null : saleUnitInput.getSelectedItem();
+        return value == null ? "الوحدة الأساسية" : value.toString();
+    }
+
+    private void loadSaleUnits(InventoryItem item) {
+        if (item == null) return;
+        databaseExecutor.execute(() -> {
+            List<String> ids = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            ids.add(item.baseUnitId);
+            String baseName = item.baseUnitId == null ? null
+                    : database.inventoryDao().getUnitName(item.baseUnitId);
+            names.add(baseName == null ? "الوحدة الأساسية" : baseName);
+            for (UnitConversion conversion : database.inventoryDao()
+                    .getActiveUnitConversions(item.itemId)) {
+                String name = database.inventoryDao().getUnitName(conversion.unitId);
+                if (name != null) {
+                    ids.add(conversion.unitId);
+                    names.add(name);
+                }
+            }
+            runOnUiThread(() -> {
+                if (selectedItem == null || !selectedItem.itemId.equals(item.itemId)) return;
+                saleUnitIds.clear();
+                saleUnitIds.addAll(ids);
+                saleUnitAdapter.clear();
+                saleUnitAdapter.addAll(names);
+                saleUnitAdapter.notifyDataSetChanged();
+                saleUnitInput.setSelection(0);
+            });
+        });
     }
 
     private long parsePositive(String raw) {

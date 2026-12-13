@@ -1532,4 +1532,157 @@ public class RoomPersistenceTest {
             database.close();
         }
     }
+
+    @Test
+    public void fractionalSaleAndReturnUseUnitSnapshotsAndScaledStock() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            Unit piece = new Unit();
+            piece.unitId = "fraction-piece";
+            piece.unitName = "حبة";
+            Unit carton = new Unit();
+            carton.unitId = "fraction-carton";
+            carton.unitName = "كرتون";
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{piece.unitId, piece.unitName});
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{carton.unitId, carton.unitName});
+
+            InventoryItem item = new InventoryItem();
+            item.itemId = "fraction-sale-item";
+            item.itemName = "صنف كسري";
+            item.baseUnitId = piece.unitId;
+            item.quantity = 12;
+            item.quantityScaled = 12_000_000L;
+            item.purchasePriceAverage = 4;
+            item.sellingPrice = 10;
+            database.inventoryDao().insertItem(item);
+            UnitConversion conversion = new UnitConversion();
+            conversion.conversionId = "fraction-sale-conversion";
+            conversion.itemId = item.itemId;
+            conversion.unitId = carton.unitId;
+            conversion.baseUnitsPerUnit = 12;
+            conversion.baseUnitsPerUnitScaled = 12_000_000L;
+            database.erpDao().insertUnitConversion(conversion);
+
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Arrays.asList(
+                            new SaleService.SaleLine(item.itemId,
+                                    new java.math.BigDecimal("0.25"), carton.unitId),
+                            new SaleService.SaleLine(item.itemId,
+                                    new java.math.BigDecimal("3"), piece.unitId)),
+                    MoneyCurrency.YER, "fraction-sale-key");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            assertEquals(250_000L, soldLine.enteredQuantityScaled);
+            assertEquals(12_000_000L, soldLine.conversionFactorScaled);
+            assertEquals(3_000_000L, soldLine.baseQuantityScaled);
+            assertEquals(carton.unitId, soldLine.selectedUnitId);
+            assertEquals("كرتون", soldLine.selectedUnitName);
+            assertEquals(60L, sale.total);
+            assertEquals(6_000_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(soldLine.lineId,
+                            new java.math.BigDecimal("0.25"), carton.unitId, true)),
+                    "fraction-return-key");
+            InvoiceLine returnLine = database.erpDao().getInvoiceLines(returned.invoiceId).get(0);
+            assertEquals(3_000_000L, returnLine.baseQuantityScaled);
+            assertEquals(30L, returned.total);
+            assertEquals(3_000_000L,
+                    database.erpDao().getReturnedQuantityScaled(soldLine.lineId));
+            assertEquals(9_000_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+            assertBalancedJournal(database, sale.journalEntryId);
+            assertBalancedJournal(database, returned.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void fractionalPurchaseUsesSelectedUnitPriceAndBaseUnitLandedCost() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner supplier = createPartner(database, "fraction-purchase-supplier",
+                    BusinessPartner.TYPE_SUPPLIER);
+            Unit piece = new Unit();
+            piece.unitId = "fraction-purchase-piece";
+            piece.unitName = "حبة";
+            Unit carton = new Unit();
+            carton.unitId = "fraction-purchase-carton";
+            carton.unitName = "كرتون";
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{piece.unitId, piece.unitName});
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{carton.unitId, carton.unitName});
+            InventoryItem item = new InventoryItem();
+            item.itemId = "fraction-purchase-item";
+            item.itemName = "صنف شراء كسري";
+            item.baseUnitId = piece.unitId;
+            item.quantity = 0;
+            item.quantityScaled = 0;
+            item.currencyCode = MoneyCurrency.YER;
+            item.sellingPrice = 20;
+            database.inventoryDao().insertItem(item);
+            UnitConversion conversion = new UnitConversion();
+            conversion.conversionId = "fraction-purchase-conversion";
+            conversion.itemId = item.itemId;
+            conversion.unitId = carton.unitId;
+            conversion.baseUnitsPerUnit = 12;
+            conversion.baseUnitsPerUnitScaled = 12_000_000L;
+            database.erpDao().insertUnitConversion(conversion);
+
+            Invoice purchase = new PurchaseService(database).postPurchase(supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(item.itemId,
+                            new java.math.BigDecimal("0.5"), carton.unitId, 120)),
+                    12, 0, MoneyCurrency.YER, "fraction-purchase-key");
+            InvoiceLine line = database.erpDao().getInvoiceLines(purchase.invoiceId).get(0);
+            InventoryItem stored = database.inventoryDao().getItem(item.itemId);
+            assertEquals(500_000L, line.enteredQuantityScaled);
+            assertEquals(12_000_000L, line.conversionFactorScaled);
+            assertEquals(6_000_000L, line.baseQuantityScaled);
+            assertEquals(72L, line.lineTotal);
+            assertEquals(6_000_000L, stored.quantityScaled);
+            assertEquals(12L, stored.purchasePriceAverage);
+            assertBalancedJournal(database, purchase.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void archivedCustomAccountIsHiddenAndRestoredWithoutDeletingJournalHistory() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            Account account = new Account();
+            account.accountId = "custom-archived-account";
+            account.accountName = "حساب أرشفة تجريبي";
+            account.accountType = "ASSET";
+            database.accountDao().insertAccount(account);
+            assertTrue(database.accountDao().getAllAccounts().stream()
+                    .anyMatch(value -> account.accountId.equals(value.accountId)));
+
+            AccountCatalogService service = new AccountCatalogService(database);
+            service.archiveAccount(account.accountId, "إيقاف حساب اختباري");
+            assertFalse(database.accountDao().getAllAccounts().stream()
+                    .anyMatch(value -> account.accountId.equals(value.accountId)));
+            assertTrue(database.accountDao().getArchivedAccounts().stream()
+                    .anyMatch(value -> account.accountId.equals(value.accountId)));
+            service.restoreAccount(account.accountId, "إعادة الحساب للاستخدام");
+            assertTrue(database.accountDao().getAllAccounts().stream()
+                    .anyMatch(value -> account.accountId.equals(value.accountId)));
+            assertTrue(database.accountDao().getArchivedAccounts().isEmpty());
+        } finally {
+            database.close();
+        }
+    }
+
 }
