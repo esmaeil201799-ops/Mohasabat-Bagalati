@@ -98,6 +98,9 @@ public interface ErpDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertAuditEvent(AuditEvent event);
 
+    @Query("SELECT COUNT(*) FROM audit_events WHERE entityType = :entityType AND entityId = :entityId")
+    int countAuditEventsForEntity(String entityType, String entityId);
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertAppSetting(AppSetting setting);
 

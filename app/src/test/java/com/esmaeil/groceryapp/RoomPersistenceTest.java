@@ -92,7 +92,7 @@ public class RoomPersistenceTest {
         AppDatabase database = openDatabase();
         try {
             establishOwner(database);
-            database.erpDao().putSetting("pending_sale:test-draft", "{\\"id\\":\\"test\\"}");
+            database.erpDao().putSetting("pending_sale:test-draft", "{}");
             boolean rejected = false;
             try {
                 new PeriodCloseService(database).closeMonth("2025-01");
@@ -101,8 +101,8 @@ public class RoomPersistenceTest {
             }
             assertTrue(rejected);
             assertNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
-            assertEquals(0, database.erpDao().getAuditEventsForEntity(
-                    "ACCOUNTING_PERIOD", "2025-01").size());
+            assertEquals(0, database.erpDao().countAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01"));
         } finally {
             database.close();
         }
@@ -125,11 +125,11 @@ public class RoomPersistenceTest {
                 rejected = true;
             }
             assertTrue(rejected);
-            assertEquals(1, database.erpDao().getAuditEventsForEntity(
-                    "ACCOUNTING_PERIOD", "2025-01").size());
+            assertEquals(1, database.erpDao().countAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01"));
             service.closeMonth("2025-01");
-            assertEquals(1, database.erpDao().getAuditEventsForEntity(
-                    "ACCOUNTING_PERIOD", "2025-01").size());
+            assertEquals(1, database.erpDao().countAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01"));
         } finally {
             database.close();
         }
