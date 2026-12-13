@@ -1834,4 +1834,22 @@ public class RoomPersistenceTest {
             assertEquals(1, alerts.size()); assertEquals(low.itemId, alerts.get(0).itemId);
         } finally { database.close(); }
     }
+    @Test
+    public void lowStockAlertHandlesVeryLargeThresholdWithoutSqliteOverflow() {
+        AppDatabase database = openDatabase();
+        try {
+            InventoryItem item = new InventoryItem();
+            item.itemId = "large-threshold-stock";
+            item.itemName = "حد تنبيه كبير";
+            item.baseUnitId = "piece";
+            item.quantityScaled = Long.MAX_VALUE - 1;
+            item.minStockAlert = Long.MAX_VALUE;
+            database.inventoryDao().insertItem(item);
+            List<InventoryItem> alerts = database.inventoryDao().getLowStockItems();
+            assertEquals(1, alerts.size());
+            assertEquals(item.itemId, alerts.get(0).itemId);
+        } finally {
+            database.close();
+        }
+    }
 }

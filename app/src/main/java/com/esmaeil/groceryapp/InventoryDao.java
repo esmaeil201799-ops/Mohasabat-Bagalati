@@ -105,7 +105,9 @@ public interface InventoryDao {
                             long requestedScaled);
 
     @Query("SELECT * FROM inventory_items WHERE isActive = 1 AND minStockAlert > 0 "
-            + "AND quantityScaled <= minStockAlert * 1000000 ORDER BY quantityScaled, itemName COLLATE NOCASE")
+            + "AND quantityScaled <= CASE WHEN minStockAlert > 9223372036854 "
+            + "THEN 9223372036854775807 ELSE minStockAlert * 1000000 END "
+            + "ORDER BY quantityScaled, itemName COLLATE NOCASE")
     List<InventoryItem> getLowStockItems();
 
     @Query("SELECT COUNT(*) FROM inventory_items WHERE isActive = 1")
