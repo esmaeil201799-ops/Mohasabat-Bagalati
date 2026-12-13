@@ -800,8 +800,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
     private void showReturnQuantity(Invoice invoice, InvoiceLine line, boolean saleReturn,
                                    InventoryItem item, long remainingScaled) {
         LinearLayout form = createForm();
-        String unit = item == null ? null : database.inventoryDao().getUnitName(item.baseUnitId);
-        String unitLabel = unit == null ? "الوحدة الأساسية" : unit;
+        String unitLabel = "الوحدة الأساسية";
         EditText quantity = new EditText(this);
         quantity.setHint("الكمية المرتجعة بـ " + unitLabel + " (المتبقي "
                 + QuantityMath.fromScaled(remainingScaled).stripTrailingZeros().toPlainString() + ")");
