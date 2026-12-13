@@ -25,7 +25,7 @@ public interface InventoryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertBarcode(ItemBarcode barcode);
 
-    @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId LIMIT 1")
+    @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId AND isActive = 1 AND baseUnitsPerUnitScaled > 0 LIMIT 1")
     UnitConversion getUnitConversion(String itemId, String unitId);
 
     @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND isActive = 1 ORDER BY conversionId")
@@ -85,6 +85,18 @@ public interface InventoryDao {
             + "WHERE itemId = :itemId AND isActive = 1 "
             + "AND quantity >= :quantity AND quantityScaled >= :quantityScaled")
     int decreaseStock(String itemId, long quantity, long quantityScaled);
+
+    /** Atomic canonical-stock update. quantity is only the legacy whole-unit projection. */
+    @Query("UPDATE inventory_items SET quantity = :wholeQuantity, quantityScaled = :quantityScaled, "
+            + "purchasePriceAverage = :averageCost WHERE itemId = :itemId AND isActive = 1")
+    int updateStockScaled(String itemId, long wholeQuantity, long quantityScaled,
+                          long averageCost);
+
+    /** Atomic fractional stock decrease; sufficiency is checked only against canonical scaled stock. */
+    @Query("UPDATE inventory_items SET quantity = :wholeQuantity, quantityScaled = :remainingScaled "
+            + "WHERE itemId = :itemId AND isActive = 1 AND quantityScaled >= :requestedScaled")
+    int decreaseStockScaled(String itemId, long wholeQuantity, long remainingScaled,
+                            long requestedScaled);
 
     @Query("SELECT COUNT(*) FROM inventory_items WHERE isActive = 1")
     int countActiveItems();

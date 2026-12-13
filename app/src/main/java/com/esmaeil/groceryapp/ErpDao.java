@@ -194,6 +194,13 @@ public interface ErpDao {
             + "WHERE l.originalLineId = :originalLineId AND i.status = 'POSTED'")
     long getReturnedQuantity(String originalLineId);
 
+    /** Supports fractional returns and legacy invoices whose scaled snapshot is still zero. */
+    @Query("SELECT COALESCE(SUM(CASE WHEN l.baseQuantityScaled > 0 THEN l.baseQuantityScaled "
+            + "ELSE l.quantity * 1000000 END), 0) FROM invoice_lines l "
+            + "JOIN invoices i ON i.invoiceId = l.invoiceId "
+            + "WHERE l.originalLineId = :originalLineId AND i.status = 'POSTED'")
+    long getReturnedQuantityScaled(String originalLineId);
+
     @Query("SELECT COALESCE(SUM(l.lineTotal), 0) FROM invoice_lines l "
             + "JOIN invoices i ON i.invoiceId = l.invoiceId "
             + "WHERE l.originalLineId = :originalLineId AND i.status = 'POSTED'")
