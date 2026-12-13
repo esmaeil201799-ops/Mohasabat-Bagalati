@@ -661,23 +661,45 @@ public class MainActivity extends AppCompatActivity {
 
         databaseExecutor.execute(() -> {
             try {
-                SessionManager.require(database,
-                        SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
-                long salesYer = database.erpDao().getSalesTotal(
-                        dayStart, dayEnd, MoneyCurrency.YER);
-                long salesSar = database.erpDao().getSalesTotal(
-                        dayStart, dayEnd, MoneyCurrency.SAR);
-                long collectionsYer = database.erpDao().getCashBalance(MoneyCurrency.YER);
-                long collectionsSar = database.erpDao().getCashBalance(MoneyCurrency.SAR);
                 List<InventoryItem> lowStock = database.inventoryDao().getLowStockItems();
+                boolean financialAccess = false;
+                long salesYer = 0;
+                long salesSar = 0;
+                long collectionsYer = 0;
+                long collectionsSar = 0;
+                try {
+                    SessionManager.require(database,
+                            SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                    financialAccess = true;
+                    salesYer = database.erpDao().getSalesTotal(
+                            dayStart, dayEnd, MoneyCurrency.YER);
+                    salesSar = database.erpDao().getSalesTotal(
+                            dayStart, dayEnd, MoneyCurrency.SAR);
+                    collectionsYer = database.erpDao().getCashBalance(MoneyCurrency.YER);
+                    collectionsSar = database.erpDao().getCashBalance(MoneyCurrency.SAR);
+                } catch (SecurityException ignored) {
+                    // Stock alerts are operational information and remain visible to cashiers.
+                }
+                final boolean canViewFinancials = financialAccess;
+                final long finalSalesYer = salesYer;
+                final long finalSalesSar = salesSar;
+                final long finalCollectionsYer = collectionsYer;
+                final long finalCollectionsSar = collectionsSar;
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
-                        todaySales.setText("مبيعات اليوم — YER: " + salesYer
-                                + "، SAR: " + salesSar);
-                        cashCollections.setText("رصيد الصندوق — YER: " + collectionsYer
-                                + "، SAR: " + collectionsSar);
-                        stockAlerts.setText(lowStock.isEmpty() ? "المخزون: لا توجد أصناف قاربت النفاد"
-                                : "تنبيه مخزون: " + lowStock.size() + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
+                        if (canViewFinancials) {
+                            todaySales.setText("مبيعات اليوم — YER: " + finalSalesYer
+                                    + "، SAR: " + finalSalesSar);
+                            cashCollections.setText("رصيد الصندوق — YER: " + finalCollectionsYer
+                                    + "، SAR: " + finalCollectionsSar);
+                        } else {
+                            todaySales.setText("مبيعات اليوم — غير متاحة لهذه الصلاحية");
+                            cashCollections.setText("رصيد الصندوق — غير متاح لهذه الصلاحية");
+                        }
+                        stockAlerts.setText(lowStock.isEmpty()
+                                ? "المخزون: لا توجد أصناف قاربت النفاد"
+                                : "تنبيه مخزون: " + lowStock.size()
+                                + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
                     }
                 });
             } catch (RuntimeException exception) {
@@ -690,7 +712,11 @@ public class MainActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 List<InventoryItem> items = database.inventoryDao().getLowStockItems();
+                AppUser actor = SessionManager.currentUser(database);
+                boolean canManageInventory = actor != null && SessionManager.isAllowed(
+                        actor.role, SessionManager.Permission.MANAGE_INVENTORY);
                 String[] labels = new String[items.size()];
+                StringBuilder readOnlySummary = new StringBuilder();
                 for (int i = 0; i < items.size(); i++) {
                     InventoryItem item = items.get(i);
                     String state = item.quantityScaled <= 0 ? "نفد المخزون" : "قارب النفاد";
@@ -698,15 +724,31 @@ public class MainActivity extends AppCompatActivity {
                     labels[i] = state + " — " + item.itemName + " — المتاح "
                             + QuantityMath.fromScaled(item.quantityScaled).stripTrailingZeros().toPlainString()
                             + " — حد التنبيه " + item.minStockAlert + " " + (unit == null ? "" : unit);
+                    if (i > 0) {
+                        readOnlySummary.append('\n');
+                    }
+                    readOnlySummary.append(labels[i]);
                 }
                 runOnUiThread(() -> {
-                    if (items.isEmpty()) { showMessage("لا توجد أصناف عند حد التنبيه أو أقل"); return; }
-                    new AlertDialog.Builder(this).setTitle("تنبيهات إعادة الطلب")
-                            .setItems(labels, (dialog, which) -> showItemActions(items.get(which)))
-                            .setPositiveButton("مراجعة المخزون", (dialog, which) -> showInventoryManagement())
-                            .setNegativeButton("إغلاق", null).show();
+                    if (items.isEmpty()) {
+                        showMessage("لا توجد أصناف عند حد التنبيه أو أقل");
+                        return;
+                    }
+                    AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                            .setTitle("تنبيهات إعادة الطلب");
+                    if (canManageInventory) {
+                        builder.setItems(labels, (dialog, which) -> showItemActions(items.get(which)))
+                                .setPositiveButton("مراجعة المخزون",
+                                        (dialog, which) -> showInventoryManagement());
+                    } else {
+                        builder.setMessage(readOnlySummary.toString())
+                                .setPositiveButton("إغلاق", null);
+                    }
+                    builder.setNegativeButton("إغلاق", null).show();
                 });
-            } catch (RuntimeException exception) { showDatabaseError("تعذر تحميل تنبيهات المخزون", exception); }
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل تنبيهات المخزون", exception);
+            }
         });
     }
     private void showInventoryManagement() {
