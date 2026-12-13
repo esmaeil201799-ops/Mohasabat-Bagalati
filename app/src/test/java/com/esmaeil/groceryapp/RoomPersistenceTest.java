@@ -1025,6 +1025,35 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void fractionalOpeningStockPostsScaledQuantityAndIsIdempotent() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "fractional-opening-item", 1, 100, 150);
+            InventoryService service = new InventoryService(database);
+            java.math.BigDecimal quantity = new java.math.BigDecimal("0.375");
+            service.postOpeningStock("fractional-opening-item", quantity, 200,
+                    "fractional-opening-once");
+            InventoryItem received = database.inventoryDao().getItem("fractional-opening-item");
+            assertEquals(1_375_000L, received.quantityScaled);
+            assertEquals(1L, received.quantity);
+            assertEquals(127L, received.purchasePriceAverage);
+            service.postOpeningStock("fractional-opening-item", quantity, 200,
+                    "fractional-opening-once");
+            assertEquals(1_375_000L, database.inventoryDao()
+                    .getItem("fractional-opening-item").quantityScaled);
+            assertEquals(1, countRows(database, "journal_entries"));
+            assertEquals(1, countRows(database, "stock_movements"));
+            StockMovement movement = database.inventoryDao().getMovementByReference(
+                    "fractional-opening-once", "OPENING_STOCK");
+            assertEquals(375_000L, movement.quantityChangeScaled);
+            assertEquals(0L, movement.quantityChange);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void openingStockUsesWeightedCostAndIsIdempotent() {
         AppDatabase database = openDatabase();
         try {

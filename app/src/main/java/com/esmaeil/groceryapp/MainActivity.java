@@ -944,17 +944,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void showOpeningStockDialog(InventoryItem item) {
         LinearLayout form = createForm();
-        EditText quantity = addField(form, "كمية الرصيد الافتتاحي", "", true);
-        EditText unitCost = addField(form, "تكلفة الوحدة", "", true);
+        EditText quantity = addField(form, "كمية الرصيد الافتتاحي (بالوحدة الأساسية)", "", true);
+        EditText unitCost = addField(form, "تكلفة الوحدة الأساسية", "", true);
         new AlertDialog.Builder(this)
                 .setTitle("إثبات رصيد مخزون افتتاحي")
-                .setMessage("سيُسجل قيدًا افتتاحيًا متوازنًا في الأستاذ.")
+                .setMessage("ستُحفظ الكمية بدقة ست منازل عشرية، ويُسجل قيد افتتاحي متوازن.")
                 .setView(form)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("اعتماد", (dialog, which) -> {
                     try {
-                        long count = Long.parseLong(quantity.getText().toString().trim());
+                        java.math.BigDecimal count = parsePositiveQuantity(
+                                quantity.getText().toString());
                         long cost = Long.parseLong(unitCost.getText().toString().trim());
+                        if (cost <= 0) throw new NumberFormatException();
                         String operationKey = UUID.randomUUID().toString();
                         databaseExecutor.execute(() -> {
                             try {
@@ -970,8 +972,8 @@ public class MainActivity extends AppCompatActivity {
                                 showDatabaseError("لم يُحفظ رصيد المخزون", exception);
                             }
                         });
-                    } catch (NumberFormatException exception) {
-                        showMessage("أدخل كمية وتكلفة صحيحتين");
+                    } catch (NumberFormatException | IllegalArgumentException exception) {
+                        showMessage("أدخل كمية موجبة حتى ست منازل عشرية وتكلفة موجبة");
                     }
                 })
                 .show();

@@ -56,47 +56,52 @@ public final class InventoryService {
 
     public void postOpeningStock(String itemId, long quantity, long unitCost,
                                  String idempotencyKey) {
-        AppUser actor = SessionManager.require(
-                database, SessionManager.Permission.MANAGE_INVENTORY);
-        if (itemId == null || itemId.trim().isEmpty() || quantity <= 0 || unitCost <= 0
-                || idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
-            throw new IllegalArgumentException("الصنف والكمية والتكلفة ومفتاح العملية مطلوبة");
-        }
-
-        database.runInTransaction(() ->
-                postOpeningStockInTransaction(itemId, quantity, unitCost, idempotencyKey, actor));
+        postOpeningStock(itemId, java.math.BigDecimal.valueOf(quantity), unitCost,
+                idempotencyKey);
     }
 
-    private void postOpeningStockInTransaction(String itemId, long quantity, long unitCost,
-                                              String idempotencyKey, AppUser actor) {
+    /** Posts opening stock in the item's canonical base unit, including fractional quantities. */
+    public void postOpeningStock(String itemId, java.math.BigDecimal quantity, long unitCost,
+                                 String idempotencyKey) {
+        AppUser actor = SessionManager.require(
+                database, SessionManager.Permission.MANAGE_INVENTORY);
+        if (itemId == null || itemId.trim().isEmpty() || quantity == null
+                || quantity.signum() <= 0 || unitCost <= 0
+                || idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("الصنف والكمية الموجبة والتكلفة ومفتاح العملية مطلوبة");
+        }
+        final long quantityScaled = QuantityMath.toScaled(quantity);
+        database.runInTransaction(() -> postOpeningStockInTransaction(
+                itemId, quantityScaled, unitCost, idempotencyKey, actor));
+    }
+
+    private void postOpeningStockInTransaction(String itemId, long quantityScaled,
+                                              long unitCost, String idempotencyKey,
+                                              AppUser actor) {
         StockMovement previous = database.inventoryDao().getMovementByReference(
                 idempotencyKey, "OPENING_STOCK");
         if (previous != null) {
-            if (!itemId.equals(previous.itemId) || previous.quantityChange != quantity
+            if (!itemId.equals(previous.itemId)
+                    || previous.quantityChangeScaled != quantityScaled
                     || previous.costAtTheTime != unitCost) {
                 throw new IllegalStateException("مفتاح العملية مستخدم لإدخال مخزون مختلف");
             }
             return;
         }
-
         InventoryItem item = database.inventoryDao().getItem(itemId);
         if (item == null || !item.isActive) {
             throw new IllegalArgumentException("الصنف غير موجود أو غير نشط");
         }
-        long newQuantity = FinancialMath.add(item.quantity, quantity);
-        long addedQuantityScaled = QuantityMath.toScaled(
-                java.math.BigDecimal.valueOf(quantity));
-        long newQuantityScaled = Math.addExact(item.quantityScaled, addedQuantityScaled);
+        long newQuantityScaled = Math.addExact(item.quantityScaled, quantityScaled);
+        long wholeProjection = newQuantityScaled / QuantityMath.SCALE;
         long newAverage = InventoryEngine.calculateNewWeightedAverageScaled(
-                item.quantityScaled, item.purchasePriceAverage, addedQuantityScaled, unitCost, 0);
-        long value = FinancialMath.multiply(quantity, unitCost);
+                item.quantityScaled, item.purchasePriceAverage, quantityScaled, unitCost, 0);
+        long value = InventoryEngine.valueAtAverageCostScaled(quantityScaled, unitCost);
         String currencyCode = MoneyCurrency.requireSupported(item.currencyCode);
-
         String inventoryAccount = MoneyCurrency.accountId("system-inventory", currencyCode);
         String equityAccount = MoneyCurrency.accountId("system-opening-equity", currencyCode);
         ensureAccount(inventoryAccount, "المخزون", "ASSET", currencyCode);
         ensureAccount(equityAccount, "رصيد المخزون الافتتاحي", "EQUITY", currencyCode);
-
         JournalEntry entry = new JournalEntry();
         entry.entryId = UUID.randomUUID().toString();
         entry.date = AppDateTime.formatUtc(System.currentTimeMillis());
@@ -107,13 +112,11 @@ public final class InventoryService {
         entry.totalCredit = value;
         entry.isPosted = false;
         database.accountDao().insertJournalEntry(entry);
-
         JournalLine debit = journalLine(entry.entryId, inventoryAccount, value, 0);
         JournalLine credit = journalLine(entry.entryId, equityAccount, 0, value);
         AccountingEngine.postLines(database, entry, Arrays.asList(debit, credit));
-
-        if (database.inventoryDao().updateStockAndAverageCost(
-                itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
+        if (database.inventoryDao().updateStockScaled(
+                itemId, wholeProjection, newQuantityScaled, newAverage) != 1) {
             throw new IllegalStateException("تعذر تحديث المخزون؛ لم يتم اعتماد العملية");
         }
         StockMovement movement = new StockMovement();
@@ -121,18 +124,16 @@ public final class InventoryService {
         movement.itemId = itemId;
         movement.referenceId = idempotencyKey;
         movement.movementType = "OPENING_STOCK";
-        movement.quantityChange = quantity;
-        movement.quantityChangeScaled = QuantityMath.toScaled(
-                java.math.BigDecimal.valueOf(quantity));
+        movement.quantityChange = quantityScaled / QuantityMath.SCALE;
+        movement.quantityChangeScaled = quantityScaled;
         movement.costAtTheTime = unitCost;
         movement.currencyCode = currencyCode;
         movement.date = entry.date;
         database.inventoryDao().insertMovement(movement);
-
         AccountingAccounts.audit(database, actor.userId, "POST", "STOCK_MOVEMENT",
-                movement.movementId,
-                "إثبات رصيد افتتاحي، الكمية " + quantity + "، التكلفة " + unitCost,
-                System.currentTimeMillis());
+                movement.movementId, "إثبات رصيد افتتاحي، الكمية "
+                        + QuantityMath.fromScaled(quantityScaled).toPlainString()
+                        + "، التكلفة " + unitCost, System.currentTimeMillis());
     }
 
     private void ensureAccount(String id, String name, String type, String currencyCode) {
