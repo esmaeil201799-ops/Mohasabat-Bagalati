@@ -58,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> saleUnitAdapter;
     private TextView cashCollections;
     private TextView todaySales;
+    private TextView stockAlerts;
     private TextView saleCartSummary;
     private EditText partnerPhoneField;
     private EditText activeBarcodeField;
@@ -88,6 +89,8 @@ public class MainActivity extends AppCompatActivity {
         saleCartSummary = findViewById(R.id.tvSaleCart);
         cashCollections = findViewById(R.id.tvCashBalance);
         todaySales = findViewById(R.id.tvTodaySales);
+        stockAlerts = findViewById(R.id.tvStockAlerts);
+        stockAlerts.setOnClickListener(view -> showLowStockItems());
 
         importFileLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -666,12 +669,15 @@ public class MainActivity extends AppCompatActivity {
                         dayStart, dayEnd, MoneyCurrency.SAR);
                 long collectionsYer = database.erpDao().getCashBalance(MoneyCurrency.YER);
                 long collectionsSar = database.erpDao().getCashBalance(MoneyCurrency.SAR);
+                List<InventoryItem> lowStock = database.inventoryDao().getLowStockItems();
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
                         todaySales.setText("مبيعات اليوم — YER: " + salesYer
                                 + "، SAR: " + salesSar);
                         cashCollections.setText("رصيد الصندوق — YER: " + collectionsYer
                                 + "، SAR: " + collectionsSar);
+                        stockAlerts.setText(lowStock.isEmpty() ? "المخزون: لا توجد أصناف قاربت النفاد"
+                                : "تنبيه مخزون: " + lowStock.size() + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
                     }
                 });
             } catch (RuntimeException exception) {
@@ -680,6 +686,29 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void showLowStockItems() {
+        databaseExecutor.execute(() -> {
+            try {
+                List<InventoryItem> items = database.inventoryDao().getLowStockItems();
+                String[] labels = new String[items.size()];
+                for (int i = 0; i < items.size(); i++) {
+                    InventoryItem item = items.get(i);
+                    String state = item.quantityScaled <= 0 ? "نفد المخزون" : "قارب النفاد";
+                    String unit = database.inventoryDao().getUnitName(item.baseUnitId);
+                    labels[i] = state + " — " + item.itemName + " — المتاح "
+                            + QuantityMath.fromScaled(item.quantityScaled).stripTrailingZeros().toPlainString()
+                            + " — حد التنبيه " + item.minStockAlert + " " + (unit == null ? "" : unit);
+                }
+                runOnUiThread(() -> {
+                    if (items.isEmpty()) { showMessage("لا توجد أصناف عند حد التنبيه أو أقل"); return; }
+                    new AlertDialog.Builder(this).setTitle("تنبيهات إعادة الطلب")
+                            .setItems(labels, (dialog, which) -> showItemActions(items.get(which)))
+                            .setPositiveButton("مراجعة المخزون", (dialog, which) -> showInventoryManagement())
+                            .setNegativeButton("إغلاق", null).show();
+                });
+            } catch (RuntimeException exception) { showDatabaseError("تعذر تحميل تنبيهات المخزون", exception); }
+        });
+    }
     private void showInventoryManagement() {
         databaseExecutor.execute(() -> {
             try {
