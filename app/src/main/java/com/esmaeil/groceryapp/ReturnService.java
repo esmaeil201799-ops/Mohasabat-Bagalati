@@ -61,7 +61,7 @@ public final class ReturnService {
 
             for (ReturnLine request : requestedLines) {
                 if (request == null || request.originalLineId == null
-                        || request.originalLineId.trim().isEmpty() || request.quantity <= 0
+                        || request.originalLineId.trim().isEmpty() || request.quantityScaled <= 0
                         || !seen.add(request.originalLineId)) {
                     throw new IllegalArgumentException("أسطر المرتجع غير صالحة أو مكررة");
                 }
@@ -70,25 +70,27 @@ public final class ReturnService {
                 if (originalLine == null || !originalInvoiceId.equals(originalLine.invoiceId)) {
                     throw new IllegalArgumentException("سطر المرتجع لا يتبع الفاتورة الأصلية");
                 }
+                long originalBaseScaled = originalLine.baseQuantityScaled > 0
+                        ? originalLine.baseQuantityScaled
+                        : QuantityMath.toScaled(java.math.BigDecimal.valueOf(originalLine.quantity));
                 long returnedBefore = database.erpDao()
-                        .getReturnedQuantity(originalLine.lineId);
-                if (FinancialMath.add(returnedBefore, request.quantity) > originalLine.quantity) {
+                        .getReturnedQuantityScaled(originalLine.lineId);
+                InventoryItem item = database.inventoryDao().getItem(originalLine.itemId);
+                if (item == null || !currency.equals(item.currencyCode)) {
+                    throw new IllegalStateException("الصنف أو عملته لا تطابق بيانات الفاتورة");
+                }
+                long factorScaled = ItemQuantity.factorFor(database, item, request.selectedUnitId);
+                long returnedBaseScaled = QuantityMath.convertToBase(request.quantityScaled, factorScaled);
+                if (Math.addExact(returnedBefore, returnedBaseScaled) > originalBaseScaled) {
                     throw new IllegalArgumentException("الكمية المرتجعة تتجاوز الكمية الأصلية المتبقية");
                 }
                 if (!saleReturn && request.restock) {
                     throw new IllegalArgumentException(
                             "مرتجع الشراء يخرج الصنف من مخزون المتجر ولا يُعاد تخزينه");
                 }
-                InventoryItem item = database.inventoryDao().getItem(originalLine.itemId);
-                if (item == null || !currency.equals(item.currencyCode)) {
-                    throw new IllegalStateException("الصنف أو عملته لا تطابق بيانات الفاتورة");
-                }
-
-                long lineValue = saleReturn
-                        ? FinancialMath.multiply(originalLine.unitPrice, request.quantity)
-                        : incrementalLineValue(originalLine, request.quantity,
-                                returnedBefore, database.erpDao()
-                                        .getReturnedLineTotal(originalLine.lineId));
+                long returnedValueBefore = database.erpDao().getReturnedLineTotal(originalLine.lineId);
+                long lineValue = incrementalLineValue(originalLine, returnedBaseScaled,
+                        returnedBefore, returnedValueBefore, originalBaseScaled);
                 total = FinancialMath.add(total, lineValue);
 
                 InvoiceLine returnLine = new InvoiceLine();
@@ -96,11 +98,13 @@ public final class ReturnService {
                 returnLine.invoiceId = "pending";
                 returnLine.originalLineId = originalLine.lineId;
                 returnLine.itemId = originalLine.itemId;
-                returnLine.quantity = request.quantity;
-                returnLine.enteredQuantityScaled = QuantityMath.toScaled(
-                        java.math.BigDecimal.valueOf(request.quantity));
-                returnLine.conversionFactorScaled = QuantityMath.SCALE;
-                returnLine.baseQuantityScaled = returnLine.enteredQuantityScaled;
+                returnLine.quantity = QuantityMath.wholeUnitsFloor(returnedBaseScaled);
+                returnLine.enteredQuantityScaled = request.quantityScaled;
+                returnLine.conversionFactorScaled = factorScaled;
+                returnLine.baseQuantityScaled = returnedBaseScaled;
+                returnLine.selectedUnitId = request.selectedUnitId;
+                returnLine.selectedUnitName = request.selectedUnitId == null ? null
+                        : database.inventoryDao().getUnitName(request.selectedUnitId);
                 returnLine.unitPrice = originalLine.unitPrice;
                 returnLine.transportPerUnit = originalLine.transportPerUnit;
                 returnLine.costAtPosting = originalLine.costAtPosting;
@@ -111,49 +115,42 @@ public final class ReturnService {
                 if (saleReturn && request.restock) {
                     long oldValue = InventoryEngine.valueAtAverageCostScaled(
                             item.quantityScaled, item.purchasePriceAverage);
-                    long newQuantity = FinancialMath.add(item.quantity, request.quantity);
-                    long returnedQuantityScaled = QuantityMath.toScaled(
-                            java.math.BigDecimal.valueOf(request.quantity));
-                    long newQuantityScaled = Math.addExact(item.quantityScaled,
-                            returnedQuantityScaled);
+                    long newQuantityScaled = Math.addExact(item.quantityScaled, returnedBaseScaled);
+                    long newQuantity = QuantityMath.wholeUnitsFloor(newQuantityScaled);
                     long newAverage = InventoryEngine.calculateNewWeightedAverageScaled(
                             item.quantityScaled, item.purchasePriceAverage,
-                            returnedQuantityScaled, originalLine.costAtPosting, 0);
+                            returnedBaseScaled, originalLine.costAtPosting, 0);
                     long newValue = InventoryEngine.valueAtAverageCostScaled(
                             newQuantityScaled, newAverage);
                     long increase = newValue - oldValue;
                     inventoryValueChange = FinancialMath.add(inventoryValueChange, increase);
-                    if (database.inventoryDao().updateStockAndAverageCost(
+                    if (database.inventoryDao().updateStockScaled(
                             item.itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
                         throw new IllegalStateException("تعذر إعادة الصنف إلى المخزون");
                     }
-                    StockMovement movement = stockMovement(item, request.quantity,
+                    StockMovement movement = stockMovement(item, returnedBaseScaled,
                             currency, timestamp);
                     movement.costAtTheTime = originalLine.costAtPosting;
                     movements.add(movement);
                 } else if (!saleReturn) {
-                    if (item.quantity < request.quantity
-                            || item.quantityScaled < QuantityMath.toScaled(
-                                    java.math.BigDecimal.valueOf(request.quantity))) {
+                    if (item.quantityScaled < returnedBaseScaled) {
                         throw new IllegalStateException("المخزون الحالي لا يكفي لإرجاع الصنف للمورد");
                     }
                     long oldValue = InventoryEngine.valueAtAverageCostScaled(
                             item.quantityScaled, item.purchasePriceAverage);
-                    long newQuantity = item.quantity - request.quantity;
-                    long returnedQuantityScaled = QuantityMath.toScaled(
-                            java.math.BigDecimal.valueOf(request.quantity));
-                    long newQuantityScaled = Math.subtractExact(item.quantityScaled,
-                            returnedQuantityScaled);
+                    long newQuantityScaled = QuantityMath.subtractStock(
+                            item.quantityScaled, returnedBaseScaled);
+                    long newQuantity = QuantityMath.wholeUnitsFloor(newQuantityScaled);
                     long newAverage = newQuantityScaled == 0 ? 0 : item.purchasePriceAverage;
                     long newValue = InventoryEngine.valueAtAverageCostScaled(
                             newQuantityScaled, newAverage);
                     inventoryValueChange = FinancialMath.add(
                             inventoryValueChange, oldValue - newValue);
-                    if (database.inventoryDao().updateStockAndAverageCost(
+                    if (database.inventoryDao().updateStockScaled(
                             item.itemId, newQuantity, newQuantityScaled, newAverage) != 1) {
                         throw new IllegalStateException("تعذر خصم الصنف المرتجع للمورد");
                     }
-                    StockMovement movement = stockMovement(item, -request.quantity,
+                    StockMovement movement = stockMovement(item, -returnedBaseScaled,
                             currency, timestamp);
                     movement.movementType = "PURCHASE_RETURN";
                     movements.add(movement);
@@ -306,27 +303,27 @@ public final class ReturnService {
         return result[0];
     }
 
-    private static StockMovement stockMovement(InventoryItem item, long quantity,
-                                               String currency,
-                                               long timestamp) {
+    private static StockMovement stockMovement(InventoryItem item, long quantityScaled,
+                                               String currency, long timestamp) {
         StockMovement movement = new StockMovement();
         movement.movementId = UUID.randomUUID().toString();
         movement.itemId = item.itemId;
         movement.movementType = "SALE_RETURN";
-        movement.quantityChange = quantity;
-        movement.quantityChangeScaled = Math.multiplyExact(
-                QuantityMath.toScaled(java.math.BigDecimal.valueOf(Math.abs(quantity))),
-                quantity < 0 ? -1 : 1);
+        movement.quantityChange = quantityScaled < 0
+                ? -QuantityMath.wholeUnitsFloor(Math.abs(quantityScaled))
+                : QuantityMath.wholeUnitsFloor(quantityScaled);
+        movement.quantityChangeScaled = quantityScaled;
         movement.costAtTheTime = item.purchasePriceAverage;
         movement.currencyCode = currency;
         movement.date = AppDateTime.formatUtc(timestamp);
         return movement;
     }
 
-    private static long incrementalLineValue(InvoiceLine original, long quantity,
-                                             long returnedBefore, long returnedValueBefore) {
-        long returnedAfter = FinancialMath.add(returnedBefore, quantity);
-        long valueAfter = roundRatio(original.lineTotal, returnedAfter, original.quantity);
+    private static long incrementalLineValue(InvoiceLine original, long quantityScaled,
+                                             long returnedBeforeScaled, long returnedValueBefore,
+                                             long originalBaseScaled) {
+        long returnedAfter = Math.addExact(returnedBeforeScaled, quantityScaled);
+        long valueAfter = roundRatio(original.lineTotal, returnedAfter, originalBaseScaled);
         return valueAfter - returnedValueBefore;
     }
 
@@ -347,7 +344,8 @@ public final class ReturnService {
                 value.append("|null");
             } else {
                 value.append('|').append(line.originalLineId).append(':')
-                        .append(line.quantity).append(':').append(line.restock);
+                        .append(line.quantityScaled).append(':').append(line.selectedUnitId)
+                        .append(':').append(line.restock);
             }
         }
         return value.toString();
@@ -356,11 +354,32 @@ public final class ReturnService {
     public static final class ReturnLine {
         public final String originalLineId;
         public final long quantity;
+        public final long quantityScaled;
+        public final String selectedUnitId;
         public final boolean restock;
 
         public ReturnLine(String originalLineId, long quantity, boolean restock) {
+            this(originalLineId, quantity, null, restock);
+        }
+
+        private ReturnLine(String originalLineId, long quantity, String selectedUnitId,
+                           boolean restock) {
             this.originalLineId = originalLineId;
             this.quantity = quantity;
+            this.quantityScaled = QuantityMath.toScaled(java.math.BigDecimal.valueOf(quantity));
+            this.selectedUnitId = selectedUnitId;
+            this.restock = restock;
+        }
+
+        public ReturnLine(String originalLineId, java.math.BigDecimal quantity,
+                          String selectedUnitId, boolean restock) {
+            if (quantity == null || quantity.signum() <= 0) {
+                throw new IllegalArgumentException("الكمية يجب أن تكون موجبة");
+            }
+            this.originalLineId = originalLineId;
+            this.quantity = quantity.longValue();
+            this.quantityScaled = QuantityMath.toScaled(quantity);
+            this.selectedUnitId = selectedUnitId;
             this.restock = restock;
         }
     }
