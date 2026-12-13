@@ -1504,7 +1504,9 @@ public class RoomPersistenceTest {
             Unit unit = new Unit();
             unit.unitId = "catalog-case-unit";
             unit.unitName = "كرتون";
-            database.erpDao().insertUnit(unit);
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{unit.unitId, unit.unitName});
             UnitConversion conversion = new UnitConversion();
             conversion.conversionId = "catalog-case-conversion";
             conversion.itemId = item.itemId;
