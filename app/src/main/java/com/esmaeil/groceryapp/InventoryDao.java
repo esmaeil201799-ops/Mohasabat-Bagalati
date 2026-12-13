@@ -28,6 +28,9 @@ public interface InventoryDao {
     @Query("SELECT unitName FROM units WHERE unitId = :unitId LIMIT 1")
     String getUnitName(String unitId);
 
+    @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId LIMIT 1")
+    UnitConversion getUnitConversionForManagement(String itemId, String unitId);
+
     @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId AND isActive = 1 AND baseUnitsPerUnitScaled > 0 LIMIT 1")
     UnitConversion getUnitConversion(String itemId, String unitId);
 

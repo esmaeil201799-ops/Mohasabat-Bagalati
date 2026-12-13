@@ -15,8 +15,15 @@ public interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertAccountIfMissing(Account account);
 
-    @Query("SELECT * FROM accounts")
+    @Query("SELECT a.* FROM accounts a WHERE NOT EXISTS (SELECT 1 FROM app_settings s "
+            + "WHERE s.settingKey = 'archived_account:' || a.accountId "
+            + "AND s.settingValue NOT LIKE 'RESTORED|%') ORDER BY a.accountName COLLATE NOCASE")
     List<Account> getAllAccounts();
+
+    @Query("SELECT a.* FROM accounts a WHERE EXISTS (SELECT 1 FROM app_settings s "
+            + "WHERE s.settingKey = 'archived_account:' || a.accountId "
+            + "AND s.settingValue NOT LIKE 'RESTORED|%') ORDER BY a.accountName COLLATE NOCASE")
+    List<Account> getArchivedAccounts();
 
     @Query("SELECT * FROM accounts WHERE accountId = :accountId LIMIT 1")
     Account getAccount(String accountId);

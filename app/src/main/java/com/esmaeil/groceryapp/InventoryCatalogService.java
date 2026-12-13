@@ -98,6 +98,34 @@ public final class InventoryCatalogService {
         });
     }
 
+
+    public void createUnitConversion(String itemId, String unitId, long factorScaled,
+                                     String reason) {
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
+        if (itemId == null || unitId == null || factorScaled <= 0
+                || reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("الصنف والوحدة ومعامل التحويل والسبب مطلوبة");
+        }
+        database.runInTransaction(() -> {
+            InventoryItem item = database.inventoryDao().getItem(itemId);
+            if (item == null || !item.isActive || unitId.equals(item.baseUnitId)
+                    || database.inventoryDao().getUnitName(unitId) == null
+                    || database.inventoryDao().getUnitConversionForManagement(itemId, unitId) != null) {
+                throw new IllegalArgumentException("الصنف أو الوحدة غير صالحين أو التحويل موجود مسبقاً");
+            }
+            UnitConversion conversion = new UnitConversion();
+            conversion.conversionId = UUID.randomUUID().toString();
+            conversion.itemId = itemId;
+            conversion.unitId = unitId;
+            conversion.baseUnitsPerUnitScaled = factorScaled;
+            conversion.baseUnitsPerUnit = factorScaled / QuantityMath.SCALE;
+            conversion.isActive = true;
+            database.erpDao().insertUnitConversion(conversion);
+            AccountingAccounts.audit(database, actor.userId, "CREATE", "UNIT_CONVERSION",
+                    conversion.conversionId, reason.trim(), System.currentTimeMillis());
+        });
+    }
+
     public void updateUnitConversion(String itemId, String unitId, long factorScaled,
                                      boolean active, String reason) {
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
@@ -107,7 +135,7 @@ public final class InventoryCatalogService {
         }
         database.runInTransaction(() -> {
             InventoryItem item = database.inventoryDao().getItem(itemId);
-            UnitConversion conversion = database.inventoryDao().getUnitConversion(itemId, unitId);
+            UnitConversion conversion = database.inventoryDao().getUnitConversionForManagement(itemId, unitId);
             if (item == null || conversion == null) {
                 throw new IllegalArgumentException("تعريف الصنف أو الوحدة غير موجود");
             }

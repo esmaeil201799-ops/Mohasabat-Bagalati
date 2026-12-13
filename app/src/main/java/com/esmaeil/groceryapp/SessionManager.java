@@ -18,7 +18,8 @@ final class SessionManager {
         MANAGE_USERS,
         MANAGE_BACKUPS,
         SETTLEMENT_DISCOUNT,
-        MANAGE_SETTLEMENT_DISCOUNT
+        MANAGE_SETTLEMENT_DISCOUNT,
+        MANAGE_ACCOUNTING
     }
 
     private static final long SESSION_TIMEOUT_MILLIS = 10 * 60 * 1000L;
