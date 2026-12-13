@@ -234,6 +234,9 @@ public interface ErpDao {
     @Query("SELECT * FROM app_settings WHERE settingKey LIKE :prefix || '%' ORDER BY settingKey")
     List<AppSetting> getSettingsByPrefix(String prefix);
 
+    @Query("SELECT COUNT(*) FROM app_settings WHERE settingKey LIKE 'pending_sale:%'")
+    int countPendingSaleDrafts();
+
     @Query("DELETE FROM app_settings WHERE settingKey = :key")
     int deleteSetting(String key);
 

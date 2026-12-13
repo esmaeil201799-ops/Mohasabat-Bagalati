@@ -57,4 +57,15 @@ public interface AccountDao {
 
     @Query("SELECT * FROM journal_entries WHERE entryId = :entryId LIMIT 1")
     JournalEntry getJournalEntry(String entryId);
+
+    @Query("SELECT COUNT(*) FROM journal_entries WHERE isPosted = 0")
+    int countUnpostedJournalEntries();
+
+    @Query("SELECT COUNT(*) FROM (SELECT je.entryId FROM journal_entries je "
+            + "LEFT JOIN journal_lines jl ON jl.entryId = je.entryId "
+            + "WHERE je.isPosted = 1 GROUP BY je.entryId "
+            + "HAVING COUNT(jl.lineId) = 0 OR COALESCE(SUM(jl.debit), 0) != je.totalDebit "
+            + "OR COALESCE(SUM(jl.credit), 0) != je.totalCredit "
+            + "OR je.totalDebit != je.totalCredit)")
+    int countUnbalancedPostedJournalEntries();
 }

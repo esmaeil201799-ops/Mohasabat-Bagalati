@@ -88,6 +88,82 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void periodCloseRejectsPendingSaleDraftsWithoutWritingClosure() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            database.erpDao().putSetting("pending_sale:test-draft", "{\\"id\\":\\"test\\"}");
+            boolean rejected = false;
+            try {
+                new PeriodCloseService(database).closeMonth("2025-01");
+            } catch (IllegalStateException expected) {
+                rejected = expected.getMessage().contains("فاتورة بيع معلقة");
+            }
+            assertTrue(rejected);
+            assertNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
+            assertEquals(0, database.erpDao().getAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01").size());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void closedAccountingMonthBlocksLaterJournalPostingAndIsAudited() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            PeriodCloseService service = new PeriodCloseService(database);
+            service.closeMonth("2025-01");
+            assertTrue(service.isMonthClosed("2025-01"));
+            assertNotNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
+            boolean rejected = false;
+            try {
+                PeriodCloseService.assertPostingAllowed(database,
+                        "2025-01-31T23:59:59.000Z");
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            assertTrue(rejected);
+            assertEquals(1, database.erpDao().getAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01").size());
+            service.closeMonth("2025-01");
+            assertEquals(1, database.erpDao().getAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01").size());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void periodCloseRejectsUnbalancedPostedJournalEntries() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            JournalEntry entry = new JournalEntry();
+            entry.entryId = "period-close-unbalanced";
+            entry.date = "2025-01-15T00:00:00.000Z";
+            entry.description = "اختبار قيد غير متوازن";
+            entry.referenceType = "TEST";
+            entry.referenceId = "period-close-unbalanced";
+            entry.totalDebit = 100;
+            entry.totalCredit = 100;
+            entry.isPosted = true;
+            database.accountDao().insertJournalEntry(entry);
+            boolean rejected = false;
+            try {
+                new PeriodCloseService(database).closeMonth("2025-01");
+            } catch (IllegalStateException expected) {
+                rejected = expected.getMessage().contains("غير متوازنة");
+            }
+            assertTrue(rejected);
+            assertNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void inventoryAndPartnersSurviveDatabaseCloseAndReopen() {
         AppDatabase database = openDatabase();
         try {
