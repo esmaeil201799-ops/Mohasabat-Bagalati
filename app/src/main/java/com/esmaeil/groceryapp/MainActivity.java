@@ -972,7 +972,7 @@ public class MainActivity extends AppCompatActivity {
                                 showDatabaseError("لم يُحفظ رصيد المخزون", exception);
                             }
                         });
-                    } catch (NumberFormatException | IllegalArgumentException exception) {
+                    } catch (IllegalArgumentException exception) {
                         showMessage("أدخل كمية موجبة حتى ست منازل عشرية وتكلفة موجبة");
                     }
                 })

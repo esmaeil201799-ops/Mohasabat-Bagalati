@@ -42,8 +42,9 @@ public final class InventoryService {
             database.inventoryDao().insertItem(item);
             long timestamp = System.currentTimeMillis();
             if (openingQuantity > 0) {
-                postOpeningStockInTransaction(item.itemId, openingQuantity, unitCost,
-                        idempotencyKey, actor);
+                postOpeningStockInTransaction(item.itemId,
+                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(openingQuantity)),
+                        unitCost, idempotencyKey, actor);
             }
             AppSetting setting = new AppSetting();
             setting.settingKey = settingKey;
