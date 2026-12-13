@@ -879,10 +879,13 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             int selected = returnUnit.getSelectedItemPosition();
             long factorScaled = 1_000_000L;
             if (selected > 0) {
-                factorScaled = conversions.stream()
-                        .filter(value -> value.unitId.equals(unitIds.get(selected)))
-                        .map(value -> value.baseUnitsPerUnitScaled)
-                        .findFirst().orElse(1_000_000L);
+                String selectedId = unitIds.get(selected);
+                for (UnitConversion conversion : conversions) {
+                    if (selectedId.equals(conversion.unitId)) {
+                        factorScaled = conversion.baseUnitsPerUnitScaled;
+                        break;
+                    }
+                }
             }
             java.math.BigDecimal maxEntered = java.math.BigDecimal.valueOf(remainingScaled)
                     .divide(java.math.BigDecimal.valueOf(factorScaled), 6,

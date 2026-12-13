@@ -739,8 +739,7 @@ public class RoomPersistenceTest {
             assertEquals(50L, database.inventoryDao()
                     .getItem("sale-return-item").purchasePriceAverage);
             assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
-            assertBalancedJournal(database, firstPartialReturn.journalEntryId);
-            assertBalancedJournal(database, secondPartialReturn.journalEntryId);
+            assertBalancedJournal(database, returned.journalEntryId);
             assertEquals(returned.invoiceId, service.returnSale(
                     sale.invoiceId, Collections.singletonList(line), "sale-return-once")
                     .invoiceId);
@@ -1805,7 +1804,8 @@ public class RoomPersistenceTest {
             assertEquals(18L, profit.grossProfit);
             assertEquals(MoneyCurrency.YER, profit.currencyCode);
             assertBalancedJournal(database, sale.journalEntryId);
-            assertBalancedJournal(database, returned.journalEntryId);
+            assertBalancedJournal(database, firstPartialReturn.journalEntryId);
+            assertBalancedJournal(database, secondPartialReturn.journalEntryId);
         } finally {
             database.close();
         }
