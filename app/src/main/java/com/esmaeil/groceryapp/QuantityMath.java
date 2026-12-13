@@ -52,7 +52,7 @@ public final class QuantityMath {
         if (qr[1].shiftLeft(1).compareTo(BigInteger.valueOf(SCALE)) >= 0) {
             qr[0] = qr[0].add(BigInteger.ONE);
         }
-        return qr[0].longValueExact();
+        return checkedLong(qr[0]);
     }
 
     /** Exact scaled addition/subtraction helpers prevent wraparound in stock calculations. */
@@ -70,3 +70,12 @@ public final class QuantityMath {
         return Math.subtractExact(availableScaled, requestedScaled);
     }
 }
+
+
+    private static long checkedLong(BigInteger value) {
+        if (value.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) < 0
+                || value.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
+            throw new ArithmeticException("قيمة الكمية تتجاوز نطاق long");
+        }
+        return value.longValue();
+    }
