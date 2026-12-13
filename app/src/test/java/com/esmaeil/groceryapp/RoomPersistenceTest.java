@@ -460,7 +460,6 @@ public class RoomPersistenceTest {
             }
         } finally {
             lineColumns.close();
-            database.close();
         }
         assertTrue(hasCurrency);
         assertTrue(hasReturns);
