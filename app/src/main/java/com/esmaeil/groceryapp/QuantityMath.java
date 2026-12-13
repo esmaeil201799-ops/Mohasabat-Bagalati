@@ -69,10 +69,16 @@ public final class QuantityMath {
         }
         return Math.subtractExact(availableScaled, requestedScaled);
     }
-}
-
 
     private static long checkedLong(BigInteger value) {
+        if (value.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) < 0
+                || value.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
+            throw new ArithmeticException("قيمة الكمية تتجاوز نطاق long");
+        }
+        return value.longValue();
+    }
+
+}
         if (value.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) < 0
                 || value.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
             throw new ArithmeticException("قيمة الكمية تتجاوز نطاق long");
