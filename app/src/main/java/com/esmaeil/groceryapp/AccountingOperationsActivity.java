@@ -823,28 +823,80 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                if (item == null) {
+                    throw new IllegalStateException("الصنف الأصلي غير موجود");
+                }
                 long originalBaseScaled = line.baseQuantityScaled > 0
                         ? line.baseQuantityScaled
                         : QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity));
                 long returnedScaled = database.erpDao().getReturnedQuantityScaled(line.lineId);
                 long remainingScaled = Math.max(0L, originalBaseScaled - returnedScaled);
+                List<UnitConversion> conversions = database.inventoryDao()
+                        .getActiveUnitConversions(item.itemId);
                 runOnUiThread(() -> showReturnQuantity(
-                        invoice, line, saleReturn, item, remainingScaled));
+                        invoice, line, saleReturn, item, remainingScaled, conversions));
             } catch (RuntimeException exception) {
-                showError("تعذر قراءة الكمية المتبقية", exception);
+                showError("تعذر قراءة الكمية المتبقية ووحدات الصنف", exception);
             }
         });
     }
 
     private void showReturnQuantity(Invoice invoice, InvoiceLine line, boolean saleReturn,
-                                   InventoryItem item, long remainingScaled) {
+                                   InventoryItem item, long remainingScaled,
+                                   List<UnitConversion> conversions) {
         LinearLayout form = createForm();
-        String unitLabel = "الوحدة الأساسية";
+        ArrayList<String> unitIds = new ArrayList<>();
+        ArrayList<String> unitLabels = new ArrayList<>();
+        unitIds.add(null);
+        String baseName = database.inventoryDao().getUnitName(item.baseUnitId);
+        unitLabels.add((baseName == null ? "الوحدة الأساسية" : baseName) + " (أساسية)");
+        for (UnitConversion conversion : conversions) {
+            String name = database.inventoryDao().getUnitName(conversion.unitId);
+            if (name != null && conversion.baseUnitsPerUnitScaled > 0) {
+                unitIds.add(conversion.unitId);
+                unitLabels.add(name + " — معامل " + QuantityMath.fromScaled(
+                        conversion.baseUnitsPerUnitScaled).stripTrailingZeros().toPlainString());
+            }
+        }
+        Spinner returnUnit = new Spinner(this);
+        returnUnit.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, unitLabels));
+        form.addView(returnUnit);
+        TextView remainingLabel = new TextView(this);
+        remainingLabel.setPadding(8, 8, 8, 8);
+        form.addView(remainingLabel);
         EditText quantity = new EditText(this);
-        quantity.setHint("الكمية المرتجعة بـ " + unitLabel + " (المتبقي "
-                + QuantityMath.fromScaled(remainingScaled).stripTrailingZeros().toPlainString() + ")");
+        quantity.setHint("الكمية المرتجعة");
         quantity.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         form.addView(quantity);
+        Runnable updateRemaining = () -> {
+            int selected = returnUnit.getSelectedItemPosition();
+            long factorScaled = 1_000_000L;
+            if (selected > 0) {
+                factorScaled = conversions.stream()
+                        .filter(value -> value.unitId.equals(unitIds.get(selected)))
+                        .map(value -> value.baseUnitsPerUnitScaled)
+                        .findFirst().orElse(1_000_000L);
+            }
+            java.math.BigDecimal maxEntered = java.math.BigDecimal.valueOf(remainingScaled)
+                    .divide(java.math.BigDecimal.valueOf(factorScaled), 6,
+                            java.math.RoundingMode.DOWN);
+            remainingLabel.setText("المتبقي: "
+                    + QuantityMath.fromScaled(remainingScaled).stripTrailingZeros().toPlainString()
+                    + " " + (baseName == null ? "بالوحدة الأساسية" : baseName)
+                    + " — أقصى إدخال بهذه الوحدة: "
+                    + maxEntered.stripTrailingZeros().toPlainString());
+        };
+        returnUnit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view,
+                                       int position, long id) {
+                updateRemaining.run();
+            }
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        updateRemaining.run();
         CheckBox restock = new CheckBox(this);
         restock.setText("إعادة الصنف الصالح إلى المخزون");
         restock.setChecked(true);
@@ -852,7 +904,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             form.addView(restock);
         }
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle((item == null ? "الصنف" : item.itemName) + " — مرتجع")
+                .setTitle(item.itemName + " — مرتجع جزئي أو كامل")
                 .setView(form)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("ترحيل المرتجع", null)
@@ -871,13 +923,10 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                         showMessage("أدخل كمية مرتجع موجبة حتى ست منازل عشرية");
                         return;
                     }
-                    if (enteredScaled > remainingScaled) {
-                        showMessage("الكمية أكبر من المتبقي في الفاتورة الأصلية");
-                        return;
-                    }
                     boolean returnToStock = saleReturn && restock.isChecked();
+                    String selectedUnitId = unitIds.get(returnUnit.getSelectedItemPosition());
                     String fingerprint = invoice.invoiceId + "|" + line.lineId + "|"
-                            + enteredScaled + "|" + returnToStock;
+                            + enteredScaled + "|" + selectedUnitId + "|" + returnToStock;
                     String operationKey;
                     try {
                         operationKey = pendingKey(saleReturn ? "sale-return" : "purchase-return",
@@ -890,7 +939,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                     databaseExecutor.execute(() -> {
                         try {
                             ReturnService.ReturnLine request = new ReturnService.ReturnLine(
-                                    line.lineId, entered, null, returnToStock);
+                                    line.lineId, entered, selectedUnitId, returnToStock);
                             Invoice result = saleReturn
                                     ? new ReturnService(database).returnSale(invoice.invoiceId,
                                             Arrays.asList(request), operationKey)
@@ -900,12 +949,13 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                                     saleReturn ? "sale-return" : "purchase-return", operationKey);
                             runOnUiThread(() -> {
                                 dialog.dismiss();
-                                showMessage("رُحّل المرتجع " + result.invoiceId
-                                        + " بوحدة الصنف الأساسية مع أثره المخزني والمالي"
+                                showMessage("رُحّل المرتجع الجزئي/الكامل " + result.invoiceId
+                                        + " بوحدة " + unitLabels.get(returnUnit.getSelectedItemPosition())
+                                        + " مع تحديث المخزون والذمم والصندوق والربح"
                                         + pendingKeyWarning(keyCleared));
                             });
                         } catch (RuntimeException exception) {
-                            showError("لم يُرحّل المرتجع", exception);
+                            showError("لم يُرحّل المرتجع؛ تحقق من المتبقي والمخزون", exception);
                             runOnUiThread(() -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                                     .setEnabled(true));
                         }

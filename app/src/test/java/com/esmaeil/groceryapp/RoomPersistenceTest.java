@@ -739,7 +739,8 @@ public class RoomPersistenceTest {
             assertEquals(50L, database.inventoryDao()
                     .getItem("sale-return-item").purchasePriceAverage);
             assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
-            assertBalancedJournal(database, returned.journalEntryId);
+            assertBalancedJournal(database, firstPartialReturn.journalEntryId);
+            assertBalancedJournal(database, secondPartialReturn.journalEntryId);
             assertEquals(returned.invoiceId, service.returnSale(
                     sale.invoiceId, Collections.singletonList(line), "sale-return-once")
                     .invoiceId);
@@ -1772,13 +1773,27 @@ public class RoomPersistenceTest {
             assertEquals(6_000_000L,
                     database.inventoryDao().getItem(item.itemId).quantityScaled);
 
-            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+            Invoice firstPartialReturn = new ReturnService(database).returnSale(sale.invoiceId,
                     Collections.singletonList(new ReturnService.ReturnLine(soldLine.lineId,
-                            new java.math.BigDecimal("0.25"), carton.unitId, true)),
-                    "fraction-return-key");
-            InvoiceLine returnLine = database.erpDao().getInvoiceLines(returned.invoiceId).get(0);
-            assertEquals(3_000_000L, returnLine.baseQuantityScaled);
-            assertEquals(30L, returned.total);
+                            new java.math.BigDecimal("0.125"), carton.unitId, true)),
+                    "fraction-return-part-1");
+            InvoiceLine firstReturnLine = database.erpDao()
+                    .getInvoiceLines(firstPartialReturn.invoiceId).get(0);
+            assertEquals(1_500_000L, firstReturnLine.baseQuantityScaled);
+            assertEquals(15L, firstPartialReturn.total);
+            assertEquals(1_500_000L,
+                    database.erpDao().getReturnedQuantityScaled(soldLine.lineId));
+            assertEquals(7_500_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+
+            Invoice secondPartialReturn = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(soldLine.lineId,
+                            new java.math.BigDecimal("0.125"), carton.unitId, true)),
+                    "fraction-return-part-2");
+            InvoiceLine secondReturnLine = database.erpDao()
+                    .getInvoiceLines(secondPartialReturn.invoiceId).get(0);
+            assertEquals(1_500_000L, secondReturnLine.baseQuantityScaled);
+            assertEquals(15L, secondPartialReturn.total);
             assertEquals(3_000_000L,
                     database.erpDao().getReturnedQuantityScaled(soldLine.lineId));
             assertEquals(9_000_000L,
