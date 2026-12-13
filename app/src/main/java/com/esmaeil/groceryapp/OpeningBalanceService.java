@@ -73,6 +73,8 @@ public final class OpeningBalanceService {
             invoice.paid = 0;
             invoice.paymentStatus = "UNPAID";
             invoice.status = "POSTED";
+            new ExchangeRateService(database).snapshotInvoice(
+                    invoice.invoiceId, invoice.currencyCode, invoice.issuedAt);
             database.erpDao().insertInvoice(invoice);
 
             boolean receivable = CUSTOMER_RECEIVABLE.equals(balanceType);
