@@ -191,6 +191,14 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, PartnerStatementActivity.class)));
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
+        Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
+        AppUser currentUser = SessionManager.currentUser(database);
+        if (currentUser == null || !SessionManager.isAllowed(
+                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
+            closePeriodButton.setVisibility(View.GONE);
+        } else {
+            closePeriodButton.setOnClickListener(view -> showAccountingPeriodCloseDialog());
+        }
         findViewById(R.id.btnExchangeRates).setOnClickListener(view -> showExchangeRateDialog());
         findViewById(R.id.btnArchiveManagement).setOnClickListener(view -> showArchiveManagement());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
@@ -210,6 +218,47 @@ public class MainActivity extends AppCompatActivity {
 
         refreshDashboard();
         loadItemSuggestions("");
+    }
+
+    private void showAccountingPeriodCloseDialog() {
+        AppUser actor = SessionManager.currentUser(database);
+        if (actor == null || !SessionManager.isAllowed(
+                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
+            showMessage("إقفال الفترات متاح للمالك والمدير فقط");
+            return;
+        }
+        Calendar previousMonth = Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        previousMonth.add(Calendar.MONTH, -1);
+        String defaultPeriod = String.format(Locale.ROOT, "%04d-%02d",
+                previousMonth.get(Calendar.YEAR), previousMonth.get(Calendar.MONTH) + 1);
+        EditText periodInput = new EditText(this);
+        periodInput.setSingleLine(true);
+        periodInput.setHint("YYYY-MM");
+        periodInput.setInputType(android.text.InputType.TYPE_CLASS_DATETIME
+                | android.text.InputType.TYPE_DATETIME_VARIATION_DATE);
+        periodInput.setText(defaultPeriod);
+        new AlertDialog.Builder(this)
+                .setTitle("إقفال فترة محاسبية")
+                .setMessage("سيُفحص وجود فواتير معلقة وقيود غير مرحلة أو غير متوازنة. "
+                        + "بعد الإقفال لن يُسمح بترحيل قيود جديدة إلى الشهر.")
+                .setView(periodInput)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("فحص وإقفال", (dialog, which) -> {
+                    String period = periodInput.getText().toString().trim();
+                    databaseExecutor.execute(() -> {
+                        try {
+                            PeriodCloseService service = new PeriodCloseService(database);
+                            boolean alreadyClosed = service.isMonthClosed(period);
+                            service.closeMonth(period);
+                            runOnUiThread(() -> showMessage(alreadyClosed
+                                    ? "الفترة مقفلة مسبقاً"
+                                    : "تم إقفال الفترة بنجاح بعد اجتياز الفحوص"));
+                        } catch (RuntimeException exception) {
+                            showDatabaseError("تعذر إقفال الفترة؛ راجع سبب المنع", exception);
+                        }
+                    });
+                }).show();
     }
 
     private void loadItemSuggestions(String query) {

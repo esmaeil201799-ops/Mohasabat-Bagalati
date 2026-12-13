@@ -199,6 +199,13 @@
             android:backgroundTint="#DCEBE4"
             android:textColor="#174B3D" />
         <Button
+            android:id="@+id/btnCloseAccountingPeriod"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="فحص وإقفال الفترة المحاسبية"
+            android:backgroundTint="#E8A23A"
+            android:textColor="#202820" />
+        <Button
             android:id="@+id/btnArchiveManagement"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
