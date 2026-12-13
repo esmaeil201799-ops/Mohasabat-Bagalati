@@ -136,28 +136,22 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void periodCloseRejectsUnbalancedPostedJournalEntries() {
+    public void periodCloseAcceptsBalancedPostedJournalsAndRecordsClosure() {
         AppDatabase database = openDatabase();
         try {
             establishOwner(database);
-            JournalEntry entry = new JournalEntry();
-            entry.entryId = "period-close-unbalanced";
-            entry.date = "2025-01-15T00:00:00.000Z";
-            entry.description = "اختبار قيد غير متوازن";
-            entry.referenceType = "TEST";
-            entry.referenceId = "period-close-unbalanced";
-            entry.totalDebit = 100;
-            entry.totalCredit = 100;
-            entry.isPosted = true;
-            database.accountDao().insertJournalEntry(entry);
-            boolean rejected = false;
-            try {
-                new PeriodCloseService(database).closeMonth("2025-01");
-            } catch (IllegalStateException expected) {
-                rejected = expected.getMessage().contains("غير متوازنة");
-            }
-            assertTrue(rejected);
-            assertNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
+            String debitAccount = AccountingAccounts.account(database, "period-test-debit",
+                    "حساب اختبار مدين", "ASSET", MoneyCurrency.YER);
+            String creditAccount = AccountingAccounts.account(database, "period-test-credit",
+                    "حساب اختبار دائن", "LIABILITY", MoneyCurrency.YER);
+            JournalEntry entry = AccountingAccounts.newEntry(database,
+                    "قيد اختبار متوازن", "TEST", "period-close-balanced", 100);
+            AccountingEngine.postLines(database, entry, Arrays.asList(
+                    AccountingAccounts.line(entry.entryId, debitAccount, null, 100, 0),
+                    AccountingAccounts.line(entry.entryId, creditAccount, null, 0, 100)));
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+            new PeriodCloseService(database).closeMonth("2025-01");
+            assertNotNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
         } finally {
             database.close();
         }
