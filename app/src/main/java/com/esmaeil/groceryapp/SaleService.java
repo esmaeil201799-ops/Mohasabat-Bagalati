@@ -171,6 +171,8 @@ public final class SaleService {
             invoice.paymentStatus = due == 0 ? "PAID"
                     : amountPaid == 0 ? "UNPAID" : "PARTIAL";
             invoice.status = "POSTED";
+            new ExchangeRateService(database).snapshotInvoice(
+                    invoice.invoiceId, invoice.currencyCode, invoice.issuedAt);
             database.erpDao().insertInvoice(invoice);
 
             List<InvoiceLine> invoiceLines = new ArrayList<>();

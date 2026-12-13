@@ -188,6 +188,7 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, PartnerStatementActivity.class)));
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
+        findViewById(R.id.btnExchangeRates).setOnClickListener(view -> showExchangeRateDialog());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountingOperationsActivity.class)));
         findViewById(R.id.btnManageUsers).setOnClickListener(view -> showCreateUserDialog());
@@ -338,6 +339,42 @@ public class MainActivity extends AppCompatActivity {
                             showDatabaseError("تعذر حفظ الفاتورة المعلقة", exception);
                         }
                     });
+                }).show();
+    }
+
+
+    private void showExchangeRateDialog() {
+        EditText rateInput = new EditText(this);
+        rateInput.setHint("عدد الريالات اليمنية لكل 1 ريال سعودي");
+        rateInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText reasonInput = new EditText(this);
+        reasonInput.setHint("سبب تحديث السعر");
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(24, 8, 24, 8);
+        content.addView(rateInput);
+        content.addView(reasonInput);
+        new AlertDialog.Builder(this).setTitle("تسجيل سعر صرف تاريخي SAR / YER")
+                .setView(content).setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ السعر", (dialog, which) -> {
+                    try {
+                        java.math.BigDecimal rate = new java.math.BigDecimal(
+                                rateInput.getText().toString().trim().replace(',', '.'));
+                        String reason = reasonInput.getText().toString().trim();
+                        databaseExecutor.execute(() -> {
+                            try {
+                                new ExchangeRateService(database).setSarToYerRate(
+                                        rate, System.currentTimeMillis(), reason);
+                                runOnUiThread(() -> showMessage(
+                                        "تم حفظ سعر الصرف الجديد دون تغيير أسعار الفواتير السابقة"));
+                            } catch (RuntimeException exception) {
+                                showDatabaseError("تعذر حفظ سعر الصرف", exception);
+                            }
+                        });
+                    } catch (NumberFormatException exception) {
+                        showMessage("أدخل سعر صرف رقميًا صحيحًا");
+                    }
                 }).show();
     }
 

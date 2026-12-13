@@ -1778,4 +1778,40 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void sarExchangeRatesAreEffectiveDatedAndInvoiceSnapshotsNeverRevalue() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            ExchangeRateService service = new ExchangeRateService(database);
+            long firstAt = System.currentTimeMillis() - 10_000;
+            long secondAt = firstAt + 2_000;
+            service.setSarToYerRate(new java.math.BigDecimal("550.25"),
+                    firstAt, "سعر بداية الفترة");
+            service.snapshotInvoice("fx-historical-invoice", MoneyCurrency.SAR,
+                    firstAt + 500);
+            service.setSarToYerRate(new java.math.BigDecimal("600"),
+                    secondAt, "تحديث السعر");
+            ExchangeRateService.RateSnapshot before = service.rateAt(
+                    MoneyCurrency.SAR, firstAt + 1_000);
+            ExchangeRateService.RateSnapshot after = service.rateAt(
+                    MoneyCurrency.SAR, secondAt + 1_000);
+            ExchangeRateService.RateSnapshot snapshot =
+                    service.invoiceSnapshot("fx-historical-invoice");
+            assertEquals(550_250_000L, before.rateScaled);
+            assertEquals(600_000_000L, after.rateScaled);
+            assertEquals(550_250_000L, snapshot.rateScaled);
+            assertEquals(1101L, service.convert(2, MoneyCurrency.SAR,
+                    MoneyCurrency.YER, firstAt + 1_000));
+            assertEquals(2L, service.convert(1101, MoneyCurrency.YER,
+                    MoneyCurrency.SAR, firstAt + 1_000));
+            service.copyInvoiceSnapshot("fx-historical-invoice",
+                    "fx-historical-return", MoneyCurrency.SAR, secondAt + 500);
+            assertEquals(550_250_000L,
+                    service.invoiceSnapshot("fx-historical-return").rateScaled);
+        } finally {
+            database.close();
+        }
+    }
+
 }
