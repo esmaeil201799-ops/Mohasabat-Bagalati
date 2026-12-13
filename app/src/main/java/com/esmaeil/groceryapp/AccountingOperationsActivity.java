@@ -263,34 +263,73 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                                       List<PurchaseService.PurchaseLine> lines,
                                       List<String> lineNames, TextView summary,
                                       Spinner currency) {
-        LinearLayout form = createForm();
-        EditText quantity = addField(form, "الكمية", true);
-        EditText unitPrice = addField(form, "سعر الشراء للوحدة (أصغر وحدة نقدية)", true);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(item.itemName)
-                .setView(form)
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("إضافة", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    try {
-                        long count = parsePositive(quantity.getText().toString());
-                        long price = parsePositive(unitPrice.getText().toString());
-                        lines.add(new PurchaseService.PurchaseLine(item.itemId, count, price));
-                        lineNames.add(item.itemName + " × " + count + " — " + price);
-                        StringBuilder text = new StringBuilder();
-                        for (String line : lineNames) {
-                            text.append(line).append('\n');
-                        }
-                        summary.setText(text.toString());
-                        currency.setEnabled(false);
-                        dialog.dismiss();
-                    } catch (IllegalArgumentException exception) {
-                        showMessage(exception.getMessage());
+        databaseExecutor.execute(() -> {
+            try {
+                List<UnitConversion> conversions = database.inventoryDao()
+                        .getActiveUnitConversions(item.itemId);
+                ArrayList<String> unitLabels = new ArrayList<>();
+                ArrayList<String> unitIds = new ArrayList<>();
+                unitLabels.add(database.inventoryDao().getUnitName(item.baseUnitId) == null
+                        ? "الوحدة الأساسية"
+                        : database.inventoryDao().getUnitName(item.baseUnitId) + " (أساسية)");
+                unitIds.add(null);
+                for (UnitConversion conversion : conversions) {
+                    String unitName = database.inventoryDao().getUnitName(conversion.unitId);
+                    if (unitName != null && conversion.baseUnitsPerUnitScaled > 0) {
+                        unitLabels.add(unitName + " — كل وحدة = "
+                                + QuantityMath.fromScaled(conversion.baseUnitsPerUnitScaled)
+                                .stripTrailingZeros().toPlainString() + " "
+                                + (database.inventoryDao().getUnitName(item.baseUnitId) == null
+                                        ? "أساسية" : database.inventoryDao().getUnitName(item.baseUnitId)));
+                        unitIds.add(conversion.unitId);
                     }
-                }));
-        dialog.show();
+                }
+                runOnUiThread(() -> {
+                    LinearLayout form = createForm();
+                    Spinner unit = spinner(form, unitLabels);
+                    EditText quantity = new EditText(this);
+                    quantity.setHint("الكمية بالوحدة المختارة (يدعم الكسور)");
+                    quantity.setInputType(InputType.TYPE_CLASS_NUMBER
+                            | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            | InputType.TYPE_NUMBER_FLAG_SIGNED);
+                    form.addView(quantity);
+                    EditText unitPrice = addField(form,
+                            "سعر الشراء للوحدة المختارة (أصغر وحدة نقدية)", true);
+                    AlertDialog dialog = new AlertDialog.Builder(this)
+                            .setTitle(item.itemName)
+                            .setView(form)
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("إضافة", null)
+                            .create();
+                    dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setOnClickListener(v -> {
+                                try {
+                                    java.math.BigDecimal count = parsePositiveQuantity(
+                                            quantity.getText().toString());
+                                    long price = parsePositive(unitPrice.getText().toString());
+                                    String selectedUnitId = unitIds.get(unit.getSelectedItemPosition());
+                                    lines.add(new PurchaseService.PurchaseLine(
+                                            item.itemId, count, selectedUnitId, price));
+                                    lineNames.add(item.itemName + " × "
+                                            + count.stripTrailingZeros().toPlainString() + " "
+                                            + unit.getSelectedItem() + " — " + price);
+                                    StringBuilder text = new StringBuilder();
+                                    for (String line : lineNames) {
+                                        text.append(line).append('\n');
+                                    }
+                                    summary.setText(text.toString());
+                                    currency.setEnabled(false);
+                                    dialog.dismiss();
+                                } catch (IllegalArgumentException exception) {
+                                    showMessage(exception.getMessage());
+                                }
+                            }));
+                    dialog.show();
+                });
+            } catch (RuntimeException exception) {
+                showError("تعذر تحميل وحدات الصنف", exception);
+            }
+        });
     }
 
     private void showCreditInvoiceCashSettlementPicker() {
