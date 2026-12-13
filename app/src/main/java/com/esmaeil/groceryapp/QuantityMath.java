@@ -14,8 +14,8 @@ public final class QuantityMath {
         if (value == null || value.signum() < 0) {
             throw new IllegalArgumentException("الكمية يجب أن تكون غير سالبة");
         }
-        return value.multiply(BigDecimal.valueOf(SCALE))
-                .setScale(0, RoundingMode.HALF_UP).longValueExact();
+        BigInteger scaled = value.multiply(BigDecimal.valueOf(SCALE)).setScale(0, RoundingMode.HALF_UP).toBigIntegerExact();
+        return checkedLong(scaled);
     }
 
     public static BigDecimal fromScaled(long value) {
@@ -36,9 +36,8 @@ public final class QuantityMath {
         if (enteredScaled < 0 || factorScaled <= 0) {
             throw new IllegalArgumentException("الكمية ومعامل التحويل غير صالحين");
         }
-        return BigDecimal.valueOf(enteredScaled).multiply(BigDecimal.valueOf(factorScaled))
-                .divide(BigDecimal.valueOf(SCALE), 0, RoundingMode.HALF_UP)
-                .longValueExact();
+        BigInteger base = BigDecimal.valueOf(enteredScaled).multiply(BigDecimal.valueOf(factorScaled)).divide(BigDecimal.valueOf(SCALE), 0, RoundingMode.HALF_UP).toBigIntegerExact();
+        return checkedLong(base);
     }
 
     /** Money amount for a base-unit quantity, rounded half-up to the smallest currency unit. */
@@ -79,9 +78,3 @@ public final class QuantityMath {
     }
 
 }
-        if (value.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) < 0
-                || value.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) > 0) {
-            throw new ArithmeticException("قيمة الكمية تتجاوز نطاق long");
-        }
-        return value.longValue();
-    }
