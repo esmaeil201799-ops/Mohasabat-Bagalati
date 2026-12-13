@@ -226,6 +226,12 @@ public interface ErpDao {
     @Query("INSERT OR REPLACE INTO app_settings (settingKey, settingValue) VALUES (:key, :value)")
     void putSetting(String key, String value);
 
+    @Query("SELECT * FROM app_settings WHERE settingKey LIKE :prefix || '%' ORDER BY settingKey")
+    List<AppSetting> getSettingsByPrefix(String prefix);
+
+    @Query("DELETE FROM app_settings WHERE settingKey = :key")
+    int deleteSetting(String key);
+
     @Query("SELECT baseUnitsPerUnit FROM unit_conversions "
             + "WHERE itemId = :itemId AND unitId = :unitId LIMIT 1")
     Long getBaseUnitsPerUnit(String itemId, String unitId);

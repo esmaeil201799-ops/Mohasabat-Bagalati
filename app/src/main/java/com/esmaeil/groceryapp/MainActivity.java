@@ -62,6 +62,7 @@ public class MainActivity extends AppCompatActivity {
     private EditText partnerPhoneField;
     private EditText activeBarcodeField;
     private String saleCartCurrency;
+    private String activePendingDraftId;
     private ArrayAdapter<String> itemAdapter;
     private InventoryItem selectedItem;
     private ActivityResultLauncher<Intent> importFileLauncher;
@@ -177,6 +178,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnExecuteSale).setOnClickListener(view -> submitCashSale());
         findViewById(R.id.btnCreditSale).setOnClickListener(view -> askCustomerForCreditSale());
         findViewById(R.id.btnAddSaleLine).setOnClickListener(view -> addSelectedItemToSaleCart());
+        findViewById(R.id.btnSavePendingSale).setOnClickListener(view -> savePendingSaleDraft());
+        findViewById(R.id.btnOpenPendingSales).setOnClickListener(view -> showPendingSaleDrafts());
         findViewById(R.id.btnManageInventory).setOnClickListener(
                 view -> showInventoryManagement());
         findViewById(R.id.btnManagePartners).setOnClickListener(
@@ -310,6 +313,100 @@ public class MainActivity extends AppCompatActivity {
         clearSaleLineInput();
     }
 
+
+    private void savePendingSaleDraft() {
+        if (saleCart.isEmpty() || saleCartCurrency == null) {
+            showMessage("أضف أصنافاً قبل حفظ الفاتورة المعلقة");
+            return;
+        }
+        EditText titleInput = new EditText(this);
+        titleInput.setHint("اسم العميل أو وصف الفاتورة");
+        new AlertDialog.Builder(this).setTitle("حفظ فاتورة معلقة")
+                .setView(titleInput).setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    String title = titleInput.getText().toString().trim();
+                    List<SaleService.SaleLine> snapshot = new ArrayList<>(saleCart);
+                    String currency = saleCartCurrency;
+                    String draftId = activePendingDraftId;
+                    databaseExecutor.execute(() -> {
+                        try {
+                            String savedId = new PendingSaleService(database).saveDraft(
+                                    draftId, title, currency, snapshot);
+                            activePendingDraftId = savedId;
+                            runOnUiThread(() -> showMessage("حُفظت الفاتورة المعلقة"));
+                        } catch (RuntimeException exception) {
+                            showDatabaseError("تعذر حفظ الفاتورة المعلقة", exception);
+                        }
+                    });
+                }).show();
+    }
+
+    private void showPendingSaleDrafts() {
+        databaseExecutor.execute(() -> {
+            try {
+                List<PendingSaleService.PendingSaleDraft> drafts =
+                        new PendingSaleService(database).getDrafts();
+                runOnUiThread(() -> {
+                    if (drafts.isEmpty()) {
+                        showMessage("لا توجد فواتير معلقة محفوظة");
+                        return;
+                    }
+                    String[] labels = new String[drafts.size()];
+                    for (int i = 0; i < drafts.size(); i++) {
+                        PendingSaleService.PendingSaleDraft draft = drafts.get(i);
+                        labels[i] = draft.title + " — " + draft.lines.size()
+                                + " أصناف — " + MoneyCurrency.displayName(draft.currencyCode);
+                    }
+                    new AlertDialog.Builder(this).setTitle("الفواتير المعلقة")
+                            .setItems(labels, (dialog, which) ->
+                                    switchToPendingSaleDraft(drafts.get(which)))
+                            .setNegativeButton("إغلاق", null).show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل الفواتير المعلقة", exception);
+            }
+        });
+    }
+
+    private void switchToPendingSaleDraft(PendingSaleService.PendingSaleDraft chosen) {
+        List<SaleService.SaleLine> current = new ArrayList<>(saleCart);
+        String currentCurrency = saleCartCurrency;
+        String currentId = activePendingDraftId;
+        databaseExecutor.execute(() -> {
+            try {
+                PendingSaleService service = new PendingSaleService(database);
+                if (!current.isEmpty()) {
+                    String currentTitle = currentId == null ? "مسودة تلقائية محفوظة"
+                            : service.loadDraft(currentId).title;
+                    service.saveDraft(currentId, currentTitle, currentCurrency, current);
+                }
+                PendingSaleService.PendingSaleDraft loaded = service.loadDraft(chosen.draftId);
+                List<String> labels = new ArrayList<>();
+                for (SaleService.SaleLine line : loaded.lines) {
+                    InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                    String name = item == null ? line.itemId : item.itemName;
+                    String unitName = line.selectedUnitId == null ? "الوحدة الأساسية"
+                            : database.inventoryDao().getUnitName(line.selectedUnitId);
+                    labels.add(name + " × " + QuantityMath.fromScaled(line.quantityScaled)
+                            .stripTrailingZeros().toPlainString() + " "
+                            + (unitName == null ? "" : unitName));
+                }
+                runOnUiThread(() -> {
+                    saleCart.clear();
+                    saleCart.addAll(loaded.lines);
+                    saleCartLabels.clear();
+                    saleCartLabels.addAll(labels);
+                    saleCartCurrency = loaded.currencyCode;
+                    activePendingDraftId = loaded.draftId;
+                    refreshSaleCartSummary();
+                    showMessage("تم فتح الفاتورة: " + loaded.title);
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر فتح الفاتورة المعلقة", exception);
+            }
+        });
+    }
+
     private void clearSaleLineInput() {
         quantityInput.setText("");
         itemSearch.setText("");
@@ -378,6 +475,16 @@ public class MainActivity extends AppCompatActivity {
                                 lines, saleCurrency, operationKey)
                         : new SaleService(database).postSale(
                                 lines, amountPaid, customerName, saleCurrency, operationKey);
+                String completedDraftId = activePendingDraftId;
+                if (completedDraftId != null) {
+                    try {
+                        new PendingSaleService(database).deleteDraft(completedDraftId);
+                    } catch (RuntimeException draftCleanupError) {
+                        runOnUiThread(() -> showMessage(
+                                "تم البيع، لكن بقيت نسخة المسودة محفوظة: "
+                                        + draftCleanupError.getMessage()));
+                    }
+                }
                 boolean pendingCleared = pendingSale.edit().clear().commit();
                 String resultMessage = "تم حفظ الفاتورة " + invoice.invoiceId;
                 if (!pendingCleared) {
@@ -390,6 +497,7 @@ public class MainActivity extends AppCompatActivity {
                         saleCart.clear();
                         saleCartLabels.clear();
                         saleCartCurrency = null;
+                        activePendingDraftId = null;
                         refreshSaleCartSummary();
                         quantityInput.setText("");
                         itemSearch.setText("");

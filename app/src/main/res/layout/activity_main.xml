@@ -119,6 +119,16 @@
             android:layout_marginBottom="8dp"
             android:background="#FFFFFF" />
         <Button
+            android:id="@+id/btnSavePendingSale"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حفظ الفاتورة الحالية كمعلقة" />
+        <Button
+            android:id="@+id/btnOpenPendingSales"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="الفواتير المعلقة والتنقل بينها" />
+        <Button
             android:id="@+id/btnExecuteSale"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

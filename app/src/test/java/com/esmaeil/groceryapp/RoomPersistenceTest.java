@@ -1685,4 +1685,35 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void pendingSaleDraftsPersistMultipleUnitLinesAcrossDatabaseReopen() {
+        AppDatabase database = openDatabase();
+        establishOwner(database);
+        PendingSaleService service = new PendingSaleService(database);
+        String draftId = service.saveDraft(null, "عميل مسودة", MoneyCurrency.SAR,
+                Arrays.asList(
+                        new SaleService.SaleLine("draft-item-a",
+                                new java.math.BigDecimal("0.25"), "draft-carton"),
+                        new SaleService.SaleLine("draft-item-b",
+                                new java.math.BigDecimal("1.5"), null)));
+        database.close();
+
+        database = openDatabase();
+        try {
+            List<PendingSaleService.PendingSaleDraft> drafts =
+                    new PendingSaleService(database).getDrafts();
+            assertEquals(1, drafts.size());
+            assertEquals(draftId, drafts.get(0).draftId);
+            assertEquals(MoneyCurrency.SAR, drafts.get(0).currencyCode);
+            assertEquals(2, drafts.get(0).lines.size());
+            assertEquals(250_000L, drafts.get(0).lines.get(0).quantityScaled);
+            assertEquals("draft-carton", drafts.get(0).lines.get(0).selectedUnitId);
+            assertEquals(1_500_000L, drafts.get(0).lines.get(1).quantityScaled);
+            new PendingSaleService(database).deleteDraft(draftId);
+            assertTrue(new PendingSaleService(database).getDrafts().isEmpty());
+        } finally {
+            database.close();
+        }
+    }
+
 }
