@@ -1087,6 +1087,19 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         return result;
     }
 
+    private java.math.BigDecimal parsePositiveQuantity(String raw) {
+        try {
+            java.math.BigDecimal value = new java.math.BigDecimal(raw.trim().replace(',', '.'));
+            if (value.signum() <= 0) {
+                throw new NumberFormatException();
+            }
+            QuantityMath.toScaled(value);
+            return value;
+        } catch (NumberFormatException | ArithmeticException exception) {
+            throw new IllegalArgumentException("أدخل كمية موجبة بحد أقصى ست منازل عشرية");
+        }
+    }
+
     private long parsePositive(String raw) {
         try {
             long value = Long.parseLong(raw.trim());
