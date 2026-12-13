@@ -104,6 +104,10 @@ public interface InventoryDao {
     int decreaseStockScaled(String itemId, long wholeQuantity, long remainingScaled,
                             long requestedScaled);
 
+    @Query("SELECT * FROM inventory_items WHERE isActive = 1 AND minStockAlert > 0 "
+            + "AND quantityScaled <= minStockAlert * 1000000 ORDER BY quantityScaled, itemName COLLATE NOCASE")
+    List<InventoryItem> getLowStockItems();
+
     @Query("SELECT COUNT(*) FROM inventory_items WHERE isActive = 1")
     int countActiveItems();
 }

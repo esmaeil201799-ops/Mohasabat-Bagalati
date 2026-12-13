@@ -221,8 +221,9 @@ public class MainActivity extends AppCompatActivity {
                     searchResults.addAll(items);
                     itemAdapter.clear();
                     for (InventoryItem item : items) {
-                        itemAdapter.add(item.itemName + " (المتوفر: " + item.quantity
-                                    + "، السعر: " + item.sellingPrice + " " + item.currencyCode + ")");
+                        itemAdapter.add(item.itemName + " (المتوفر: " + QuantityMath.fromScaled(item.quantityScaled)
+                                    .stripTrailingZeros().toPlainString() + "، السعر: " + item.sellingPrice
+                                    + " " + item.currencyCode + ")");
                     }
                     itemAdapter.notifyDataSetChanged();
                 });
@@ -768,8 +769,10 @@ public class MainActivity extends AppCompatActivity {
             quantity.setEnabled(false);
             unitCost.setEnabled(false);
         }
-        EditText sellingPrice = addField(form, "سعر البيع", existing == null
+        EditText sellingPrice = addField(form, "سعر البيع للوحدة الأساسية", existing == null
                 ? "" : Long.toString(existing.sellingPrice), true);
+        EditText minStock = addField(form, "حد تنبيه إعادة الطلب (بالوحدة الأساسية؛ 0 للتعطيل)",
+                existing == null ? "0" : Long.toString(existing.minStockAlert), true);
         Spinner currency = new Spinner(this);
         ArrayAdapter<String> currencyAdapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_item, MoneyCurrency.all());
@@ -794,10 +797,12 @@ public class MainActivity extends AppCompatActivity {
                     long price;
                     long initialQuantity;
                     long initialCost;
+                    long minimumStock;
                     try {
                         price = Long.parseLong(rawPrice);
                         initialQuantity = parseNonNegative(quantity.getText().toString());
                         initialCost = parseNonNegative(unitCost.getText().toString());
+                        minimumStock = parseNonNegative(minStock.getText().toString());
                     } catch (NumberFormatException exception) {
                         showMessage("أدخل سعرًا وكمية وتكلفة صحيحة");
                         return;
@@ -827,6 +832,7 @@ public class MainActivity extends AppCompatActivity {
                         item.barcode = null;
                     }
                     item.sellingPrice = price;
+                    item.minStockAlert = minimumStock;
                     item.currencyCode = currency.getSelectedItem().toString();
                     databaseExecutor.execute(() -> {
                         try {
@@ -834,7 +840,7 @@ public class MainActivity extends AppCompatActivity {
                                     SessionManager.Permission.MANAGE_INVENTORY);
                             if (existing == null) {
                                 String fingerprint = item.itemName + "|" + item.barcode + "|"
-                                        + initialQuantity + "|" + initialCost + "|" + price
+                                        + initialQuantity + "|" + initialCost + "|" + price + "|" + minimumStock
                                         + "|" + item.currencyCode;
                                 String operationKey = pendingKey("inventory-item", fingerprint);
                                 new InventoryService(database).createItem(

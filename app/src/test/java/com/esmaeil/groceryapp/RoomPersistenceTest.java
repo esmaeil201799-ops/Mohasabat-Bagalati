@@ -1814,4 +1814,24 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void lowStockAlertUsesScaledQuantityAndIgnoresDisabledItems() {
+        AppDatabase database = openDatabase();
+        try {
+            InventoryItem low = new InventoryItem(); low.itemId = "low-stock-scaled";
+            low.itemName = "قارب النفاد"; low.baseUnitId = "piece"; low.quantity = 1;
+            low.quantityScaled = 1_500_000L; low.minStockAlert = 2; database.inventoryDao().insertItem(low);
+            InventoryItem healthy = new InventoryItem(); healthy.itemId = "healthy-stock-scaled";
+            healthy.itemName = "مخزون كاف"; healthy.baseUnitId = "piece"; healthy.quantity = 4;
+            healthy.quantityScaled = 4_000_000L; healthy.minStockAlert = 2; database.inventoryDao().insertItem(healthy);
+            InventoryItem noThreshold = new InventoryItem(); noThreshold.itemId = "no-stock-threshold";
+            noThreshold.itemName = "دون حد تنبيه"; noThreshold.baseUnitId = "piece";
+            noThreshold.quantityScaled = 0; noThreshold.minStockAlert = 0; database.inventoryDao().insertItem(noThreshold);
+            InventoryItem archived = new InventoryItem(); archived.itemId = "archived-low-stock";
+            archived.itemName = "موقوف"; archived.baseUnitId = "piece"; archived.quantityScaled = 0;
+            archived.minStockAlert = 2; archived.isActive = false; database.inventoryDao().insertItem(archived);
+            List<InventoryItem> alerts = database.inventoryDao().getLowStockItems();
+            assertEquals(1, alerts.size()); assertEquals(low.itemId, alerts.get(0).itemId);
+        } finally { database.close(); }
+    }
 }
