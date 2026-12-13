@@ -189,6 +189,11 @@
             android:backgroundTint="#DCEBE4"
             android:textColor="#174B3D" />
         <Button
+            android:id="@+id/btnArchiveManagement"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="الأرشيف واستعادة الحسابات والأصناف" />
+        <Button
             android:id="@+id/btnExchangeRates"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

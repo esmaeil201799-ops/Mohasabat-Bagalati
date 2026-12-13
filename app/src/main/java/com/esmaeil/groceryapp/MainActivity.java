@@ -189,6 +189,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
         findViewById(R.id.btnExchangeRates).setOnClickListener(view -> showExchangeRateDialog());
+        findViewById(R.id.btnArchiveManagement).setOnClickListener(view -> showArchiveManagement());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountingOperationsActivity.class)));
         findViewById(R.id.btnManageUsers).setOnClickListener(view -> showCreateUserDialog());
@@ -342,6 +343,96 @@ public class MainActivity extends AppCompatActivity {
                 }).show();
     }
 
+
+
+    private void showArchiveManagement() {
+        new AlertDialog.Builder(this).setTitle("الأرشيف والاستعادة")
+                .setItems(new String[]{"الحسابات الموقوفة", "الأصناف الموقوفة"},
+                        (dialog, which) -> {
+                            if (which == 0) showArchivedAccounts();
+                            else showArchivedItems();
+                        }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void showArchivedAccounts() {
+        databaseExecutor.execute(() -> {
+            try {
+                List<Account> accounts = database.accountDao().getArchivedAccounts();
+                runOnUiThread(() -> {
+                    if (accounts.isEmpty()) {
+                        showMessage("لا توجد حسابات موقوفة");
+                        return;
+                    }
+                    String[] labels = new String[accounts.size()];
+                    for (int i = 0; i < accounts.size(); i++) {
+                        labels[i] = accounts.get(i).accountName + " — " + accounts.get(i).accountId;
+                    }
+                    new AlertDialog.Builder(this).setTitle("استعادة حساب")
+                            .setItems(labels, (dialog, which) -> {
+                                Account selected = accounts.get(which);
+                                EditText reason = new EditText(this);
+                                reason.setHint("سبب الاستعادة");
+                                new AlertDialog.Builder(this).setTitle("تأكيد استعادة الحساب")
+                                        .setMessage(selected.accountName)
+                                        .setView(reason).setNegativeButton("إلغاء", null)
+                                        .setPositiveButton("استعادة", (d, w) ->
+                                                databaseExecutor.execute(() -> {
+                                                    try {
+                                                        new AccountCatalogService(database).restoreAccount(
+                                                                selected.accountId,
+                                                                reason.getText().toString());
+                                                        runOnUiThread(() -> showMessage("تمت استعادة الحساب"));
+                                                    } catch (RuntimeException error) {
+                                                        showDatabaseError("تعذرت استعادة الحساب", error);
+                                                    }
+                                                })).show();
+                            }).setNegativeButton("إغلاق", null).show();
+                });
+            } catch (RuntimeException error) {
+                showDatabaseError("تعذر تحميل الحسابات الموقوفة", error);
+            }
+        });
+    }
+
+    private void showArchivedItems() {
+        databaseExecutor.execute(() -> {
+            try {
+                List<InventoryItem> items = database.inventoryDao().getArchivedItems();
+                runOnUiThread(() -> {
+                    if (items.isEmpty()) {
+                        showMessage("لا توجد أصناف موقوفة");
+                        return;
+                    }
+                    String[] labels = new String[items.size()];
+                    for (int i = 0; i < items.size(); i++) {
+                        labels[i] = items.get(i).itemName + " — " + items.get(i).itemId;
+                    }
+                    new AlertDialog.Builder(this).setTitle("استعادة صنف")
+                            .setItems(labels, (dialog, which) -> {
+                                InventoryItem selected = items.get(which);
+                                EditText reason = new EditText(this);
+                                reason.setHint("سبب الاستعادة");
+                                new AlertDialog.Builder(this).setTitle("تأكيد استعادة الصنف")
+                                        .setMessage(selected.itemName)
+                                        .setView(reason).setNegativeButton("إلغاء", null)
+                                        .setPositiveButton("استعادة", (d, w) ->
+                                                databaseExecutor.execute(() -> {
+                                                    try {
+                                                        new InventoryCatalogService(database).restoreItem(
+                                                                selected.itemId,
+                                                                reason.getText().toString());
+                                                        runOnUiThread(() -> showMessage("تمت استعادة الصنف"));
+                                                    } catch (RuntimeException error) {
+                                                        showDatabaseError("تعذرت استعادة الصنف", error);
+                                                    }
+                                                })).show();
+                            }).setNegativeButton("إغلاق", null).show();
+                });
+            } catch (RuntimeException error) {
+                showDatabaseError("تعذر تحميل الأصناف الموقوفة", error);
+            }
+        });
+    }
 
     private void showExchangeRateDialog() {
         EditText rateInput = new EditText(this);
