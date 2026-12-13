@@ -211,7 +211,7 @@ public final class ReturnService {
                 line.invoiceId = invoiceId;
             }
             new ExchangeRateService(database).copyInvoiceSnapshot(
-                    originalInvoice.invoiceId, returnInvoice.invoiceId,
+                    original.invoiceId, returnInvoice.invoiceId,
                     returnInvoice.currencyCode, returnInvoice.issuedAt);
             database.erpDao().insertInvoice(returnInvoice);
             database.erpDao().insertInvoiceLines(returnLines);
