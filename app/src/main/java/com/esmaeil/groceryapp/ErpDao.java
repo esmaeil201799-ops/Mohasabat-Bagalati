@@ -189,6 +189,11 @@ public interface ErpDao {
     @Query("SELECT * FROM invoice_lines WHERE lineId = :lineId LIMIT 1")
     InvoiceLine getInvoiceLine(String lineId);
 
+    @Query("SELECT l.* FROM invoice_lines l JOIN invoices i ON i.invoiceId = l.invoiceId "
+            + "WHERE l.originalLineId = :originalLineId AND i.status = 'POSTED'")
+    List<InvoiceLine> getPostedReturnLinesForOriginalLine(String originalLineId);
+
+
     @Query("SELECT COALESCE(SUM(l.quantity), 0) FROM invoice_lines l "
             + "JOIN invoices i ON i.invoiceId = l.invoiceId "
             + "WHERE l.originalLineId = :originalLineId AND i.status = 'POSTED'")

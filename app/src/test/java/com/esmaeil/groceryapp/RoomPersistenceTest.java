@@ -1596,6 +1596,12 @@ public class RoomPersistenceTest {
                     database.erpDao().getReturnedQuantityScaled(soldLine.lineId));
             assertEquals(9_000_000L,
                     database.inventoryDao().getItem(item.itemId).quantityScaled);
+            InvoiceProfitService.InvoiceProfit profit =
+                    new InvoiceProfitService(database).calculate(sale.invoiceId);
+            assertEquals(30L, profit.netRevenue);
+            assertEquals(12L, profit.costOfGoodsSold);
+            assertEquals(18L, profit.grossProfit);
+            assertEquals(MoneyCurrency.YER, profit.currencyCode);
             assertBalancedJournal(database, sale.journalEntryId);
             assertBalancedJournal(database, returned.journalEntryId);
         } finally {
