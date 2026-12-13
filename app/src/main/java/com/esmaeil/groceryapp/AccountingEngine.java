@@ -12,6 +12,12 @@ public class AccountingEngine {
         if (!database.inTransaction() || entry.isPosted || lines == null || lines.isEmpty()) {
             throw new IllegalStateException("يجب ترحيل القيد داخل معاملة وبسطور غير مرحلة");
         }
+        if (entry.date == null || entry.date.trim().isEmpty()) {
+            entry.date = AppDateTime.formatUtc(System.currentTimeMillis());
+            if (database.accountDao().updateJournalEntry(entry) != 1) {
+                throw new IllegalStateException("تعذر تثبيت تاريخ القيد قبل الترحيل");
+            }
+        }
         PeriodCloseService.assertPostingAllowed(database, entry.date);
         BigInteger debit = BigInteger.ZERO;
         BigInteger credit = BigInteger.ZERO;

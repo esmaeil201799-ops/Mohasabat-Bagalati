@@ -96,15 +96,25 @@ public final class PeriodCloseService {
 
     private static String localDateFromEntry(String value) {
         if (value == null || value.trim().isEmpty()) throw new IllegalStateException("تاريخ القيد غير صالح");
-        SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT);
-        utc.setTimeZone(TimeZone.getTimeZone("UTC"));
-        try {
-            Date parsed = utc.parse(value);
-            if (parsed == null) throw new IllegalStateException("تاريخ القيد غير صالح");
-            return formatLocal(parsed, "yyyy-MM-dd");
-        } catch (ParseException error) {
-            throw new IllegalStateException("تعذر قراءة تاريخ القيد", error);
+        if (value.length() == 10) {
+            return normalizeDay(value);
         }
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        };
+        for (String pattern : patterns) {
+            SimpleDateFormat utc = new SimpleDateFormat(pattern, Locale.ROOT);
+            utc.setLenient(false);
+            utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+            try {
+                Date parsed = utc.parse(value);
+                if (parsed != null) return formatLocal(parsed, "yyyy-MM-dd");
+            } catch (ParseException ignored) {
+                // Try the other ISO-8601 precision used by legacy and test entries.
+            }
+        }
+        throw new IllegalStateException("تعذر قراءة تاريخ القيد");
     }
 
     private static String formatLocal(Date date, String pattern) {
