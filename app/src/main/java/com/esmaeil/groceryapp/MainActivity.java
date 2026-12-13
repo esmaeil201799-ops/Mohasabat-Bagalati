@@ -784,13 +784,15 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle(item.itemName)
                 .setItems(new String[]{"تعديل البيانات", "إدارة وحدات الصنف",
-                        "تسجيل رصيد افتتاحي", "إلغاء تنشيط"},
+                        "إدارة الباركودات", "تسجيل رصيد افتتاحي", "إلغاء تنشيط"},
                         (dialog, which) -> {
                             if (which == 0) {
                                 showItemEditor(item);
                             } else if (which == 1) {
                                 showUnitConversionManagement(item);
                             } else if (which == 2) {
+                                showItemBarcodes(item);
+                            } else if (which == 3) {
                                 showOpeningStockDialog(item);
                             } else {
                                 new AlertDialog.Builder(this)
@@ -821,6 +823,105 @@ public class MainActivity extends AppCompatActivity {
                         })
                 .setNegativeButton("إغلاق", null)
                 .show();
+    }
+
+    private void showItemBarcodes(InventoryItem item) {
+        databaseExecutor.execute(() -> {
+            try {
+                List<ItemBarcode> barcodes = database.inventoryDao()
+                        .getBarcodesForItem(item.itemId);
+                runOnUiThread(() -> {
+                    ArrayList<String> labels = new ArrayList<>();
+                    if (item.barcode != null && !item.barcode.trim().isEmpty()) {
+                        labels.add("الأساسي: " + item.barcode + " — مرتبط بالصنف");
+                    }
+                    for (ItemBarcode barcode : barcodes) {
+                        labels.add(barcode.barcode + (barcode.isActive
+                                ? " — نشط" : " — موقوف"));
+                    }
+                    AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                            .setTitle("باركودات " + item.itemName)
+                            .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                                int offset = item.barcode == null || item.barcode.trim().isEmpty()
+                                        ? 0 : 1;
+                                if (which >= offset) {
+                                    showItemBarcodeActions(item, barcodes.get(which - offset));
+                                }
+                            })
+                            .setNegativeButton("إغلاق", null)
+                            .setPositiveButton("إضافة باركود", (dialog, which) ->
+                                    showAddItemBarcodeDialog(item));
+                    if (labels.isEmpty()) {
+                        builder.setMessage("لا توجد باركودات مسجلة لهذا الصنف.");
+                    }
+                    builder.show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل باركودات الصنف", exception);
+            }
+        });
+    }
+
+    private void showItemBarcodeActions(InventoryItem item, ItemBarcode barcode) {
+        EditText reason = new EditText(this);
+        reason.setHint("سبب " + (barcode.isActive ? "إيقاف" : "إعادة تفعيل") + " الباركود");
+        new AlertDialog.Builder(this)
+                .setTitle(barcode.barcode)
+                .setView(reason)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton(barcode.isActive ? "إيقاف" : "إعادة تفعيل",
+                        (dialog, which) -> databaseExecutor.execute(() -> {
+                            try {
+                                new InventoryCatalogService(database).setBarcodeActive(
+                                        barcode.barcodeId, !barcode.isActive,
+                                        reason.getText().toString());
+                                runOnUiThread(() -> showItemBarcodes(item));
+                            } catch (RuntimeException exception) {
+                                showDatabaseError("تعذر تحديث حالة الباركود", exception);
+                            }
+                        })).show();
+    }
+
+    private void showAddItemBarcodeDialog(InventoryItem item) {
+        LinearLayout form = createForm();
+        EditText value = addField(form, "الباركود الإضافي", "", false);
+        Button scan = new Button(this);
+        scan.setText("مسح الباركود بالكاميرا");
+        scan.setOnClickListener(view -> {
+            activeBarcodeField = value;
+            openBarcodeScanner();
+        });
+        form.addView(scan);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("إضافة باركود للصنف")
+                .setView(form)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", null)
+                .create();
+        dialog.setOnDismissListener(ignored -> activeBarcodeField = null);
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String barcode = value.getText().toString().trim();
+                    if (barcode.isEmpty()) {
+                        showMessage("امسح الباركود أو أدخله أولاً");
+                        return;
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                    databaseExecutor.execute(() -> {
+                        try {
+                            new InventoryCatalogService(database).addBarcode(item.itemId, barcode);
+                            runOnUiThread(() -> {
+                                dialog.dismiss();
+                                showItemBarcodes(item);
+                            });
+                        } catch (RuntimeException exception) {
+                            showDatabaseError("تعذر إضافة الباركود", exception);
+                            runOnUiThread(() -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                    .setEnabled(true));
+                        }
+                    });
+                }));
+        dialog.show();
     }
 
     private void showUnitConversionManagement(InventoryItem item) {

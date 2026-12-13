@@ -1620,6 +1620,35 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void fractionalSaleRejectsStockBelowRequestedQuantityWithoutPartialWrites() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "fractional-no-oversell", 1, 100, 150);
+            assertEquals(1, database.inventoryDao().updateStockScaled(
+                    "fractional-no-oversell", 1, 1_500_000L, 100));
+            boolean rejected = false;
+            try {
+                new SaleService(database).postSaleFullyPaid(
+                        Collections.singletonList(new SaleService.SaleLine(
+                                "fractional-no-oversell",
+                                new java.math.BigDecimal("1.500001"), null)),
+                        MoneyCurrency.YER, "fractional-no-oversell-key");
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            assertTrue(rejected);
+            assertEquals(1_500_000L, database.inventoryDao()
+                    .getItem("fractional-no-oversell").quantityScaled);
+            assertEquals(0, countRows(database, "invoices"));
+            assertEquals(0, countRows(database, "stock_movements"));
+            assertEquals(0, countRows(database, "journal_entries"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void fractionalSaleAndReturnUseUnitSnapshotsAndScaledStock() {
         AppDatabase database = openDatabase();
         try {
