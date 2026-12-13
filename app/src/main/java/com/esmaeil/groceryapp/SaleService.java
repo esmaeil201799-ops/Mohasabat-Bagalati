@@ -95,8 +95,10 @@ public final class SaleService {
                 items.add(item);
                 conversionFactors.add(factorScaled);
                 baseQuantities.add(baseQuantityScaled);
+                Long previouslyRequested = requestedByItem.get(line.itemId);
                 requestedByItem.put(line.itemId, Math.addExact(
-                        requestedByItem.getOrDefault(line.itemId, 0L), baseQuantityScaled));
+                        previouslyRequested == null ? 0L : previouslyRequested,
+                        baseQuantityScaled));
                 total = FinancialMath.add(total,
                         QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled));
                 cost = FinancialMath.add(cost, InventoryEngine.valueAtAverageCostScaled(
