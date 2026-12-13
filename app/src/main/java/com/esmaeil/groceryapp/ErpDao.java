@@ -27,6 +27,9 @@ public interface ErpDao {
             + "ORDER BY name COLLATE NOCASE")
     List<BusinessPartner> getSuppliers();
 
+    @Query("SELECT * FROM business_partners WHERE isActive = 0 ORDER BY type, name COLLATE NOCASE")
+    List<BusinessPartner> getArchivedPartners();
+
     @Query("SELECT * FROM business_partners WHERE type = 'SUPPLIER' AND isActive = 1 "
             + "AND name LIKE '%' || :query || '%' ORDER BY name COLLATE NOCASE")
     List<BusinessPartner> searchSuppliers(String query);

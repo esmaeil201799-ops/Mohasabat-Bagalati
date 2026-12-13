@@ -1507,6 +1507,44 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void partnerArchiveBlocksOutstandingBalanceAndRestoresWithoutDeletingHistory() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "partner-archive-item", 5, 20, 40);
+            Invoice creditSale = new SaleService(database).postSale(
+                    "partner-archive-item", 1, true, "عميل لا يمكن إيقافه", "partner-archive-open");
+            PartnerArchiveService archive = new PartnerArchiveService(database);
+            boolean blocked = false;
+            try {
+                archive.archivePartner(creditSale.partnerId, "اختبار منع إيقاف مديونية");
+            } catch (IllegalStateException expected) {
+                blocked = expected.getMessage().contains("فواتير مرحلة غير مسددة");
+            }
+            assertTrue(blocked);
+            assertTrue(database.erpDao().getPartner(creditSale.partnerId).isActive);
+
+            BusinessPartner clearPartner = new BusinessPartner();
+            clearPartner.partnerId = "partner-archive-clear";
+            clearPartner.name = "عميل بلا رصيد";
+            clearPartner.type = BusinessPartner.TYPE_CUSTOMER;
+            database.erpDao().insertPartner(clearPartner);
+            archive.archivePartner(clearPartner.partnerId, "توقف مؤقت للنشاط");
+            assertFalse(database.erpDao().getPartner(clearPartner.partnerId).isActive);
+            assertEquals(1, database.erpDao().getArchivedPartners().size());
+            archive.restorePartner(clearPartner.partnerId, "عاد للتعامل");
+            assertTrue(database.erpDao().getPartner(clearPartner.partnerId).isActive);
+            assertEquals(0, database.erpDao().countAuditEventsForEntity(
+                    "BUSINESS_PARTNER", "missing-partner"));
+            assertEquals(2, database.erpDao().countAuditEventsForEntity(
+                    "BUSINESS_PARTNER", clearPartner.partnerId));
+            assertNotNull(database.erpDao().getInvoice(creditSale.invoiceId));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void partnerTypeChangeRejectsOutstandingPostedInvoiceWithoutChangingType() {
         AppDatabase database = openDatabase();
         try {

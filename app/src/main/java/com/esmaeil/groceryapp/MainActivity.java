@@ -400,11 +400,58 @@ public class MainActivity extends AppCompatActivity {
 
     private void showArchiveManagement() {
         new AlertDialog.Builder(this).setTitle("الأرشيف والاستعادة")
-                .setItems(new String[]{"الحسابات الموقوفة", "الأصناف الموقوفة"},
+                .setItems(new String[]{"الحسابات الموقوفة", "الأصناف الموقوفة",
+                        "العملاء والموردون الموقوفون"},
                         (dialog, which) -> {
                             if (which == 0) showArchivedAccounts();
-                            else showArchivedItems();
+                            else if (which == 1) showArchivedItems();
+                            else showArchivedPartners();
                         }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void showArchivedPartners() {
+        databaseExecutor.execute(() -> {
+            try {
+                SessionManager.require(database, SessionManager.Permission.MANAGE_PARTNERS);
+                List<BusinessPartner> partners = database.erpDao().getArchivedPartners();
+                runOnUiThread(() -> {
+                    if (partners.isEmpty()) {
+                        showMessage("لا يوجد عملاء أو موردون موقوفون");
+                        return;
+                    }
+                    String[] labels = new String[partners.size()];
+                    for (int i = 0; i < partners.size(); i++) {
+                        BusinessPartner partner = partners.get(i);
+                        labels[i] = partner.name + " — "
+                                + (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
+                                ? "عميل" : "مورد");
+                    }
+                    new AlertDialog.Builder(this).setTitle("استعادة عميل أو مورد")
+                            .setItems(labels, (dialog, which) -> {
+                                BusinessPartner selected = partners.get(which);
+                                EditText reason = new EditText(this);
+                                reason.setHint("سبب الاستعادة");
+                                new AlertDialog.Builder(this)
+                                        .setTitle("تأكيد استعادة " + selected.name)
+                                        .setView(reason).setNegativeButton("إلغاء", null)
+                                        .setPositiveButton("استعادة", (d, w) ->
+                                                databaseExecutor.execute(() -> {
+                                                    try {
+                                                        new PartnerArchiveService(database)
+                                                                .restorePartner(selected.partnerId,
+                                                                        reason.getText().toString());
+                                                        runOnUiThread(() -> showMessage(
+                                                                "تمت استعادة الطرف إلى قائمة العمل"));
+                                                    } catch (RuntimeException error) {
+                                                        showDatabaseError("تعذرت استعادة الطرف", error);
+                                                    }
+                                                })).show();
+                            }).setNegativeButton("إغلاق", null).show();
+                });
+            } catch (RuntimeException error) {
+                showDatabaseError("تعذر تحميل قائمة العملاء والموردين الموقوفين", error);
+            }
+        });
     }
 
     private void showArchivedAccounts() {
@@ -1457,25 +1504,25 @@ public class MainActivity extends AppCompatActivity {
                         if (which == editIndex) {
                             showPartnerEditor(partner.type, partner);
                         } else {
+                            EditText reason = new EditText(this);
+                            reason.setHint("سبب إيقاف العميل أو المورد");
                             new AlertDialog.Builder(this)
-                                    .setMessage("سيُخفى الشريك مع الاحتفاظ بالفواتير.")
+                                    .setMessage("سيُخفى الطرف من قوائم العمل اليومي مع الاحتفاظ بكل فواتيره وقيوده. "
+                                            + "لا يمكن إيقافه إذا بقيت عليه أو له أرصدة مرحلة.")
+                                    .setView(reason)
                                     .setNegativeButton("إلغاء", null)
-                                    .setPositiveButton("إلغاء التنشيط", (confirm, selected) ->
+                                    .setPositiveButton("إيقاف بأمان", (confirm, selected) ->
                                             databaseExecutor.execute(() -> {
                                                 try {
-                                                    SessionManager.require(database,
-                                                            SessionManager.Permission.MANAGE_PARTNERS);
-                                                    if (database.erpDao().softDeletePartner(
-                                                            partner.partnerId) != 1) {
-                                                        throw new IllegalStateException(
-                                                                "الشريك غير نشط بالفعل");
-                                                    }
+                                                    new PartnerArchiveService(database).archivePartner(
+                                                            partner.partnerId,
+                                                            reason.getText().toString());
                                                     runOnUiThread(() -> {
-                                                        showMessage("تم إلغاء تنشيط الشريك");
+                                                        showMessage("تم إيقاف الطرف مع حفظ تاريخه");
                                                         showPartners(partner.type);
                                                     });
                                                 } catch (RuntimeException exception) {
-                                                    showDatabaseError("تعذر إلغاء تنشيط الشريك", exception);
+                                                    showDatabaseError("تعذر إيقاف العميل أو المورد", exception);
                                                 }
                                             }))
                                     .show();
