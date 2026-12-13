@@ -833,8 +833,13 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 long remainingScaled = Math.max(0L, originalBaseScaled - returnedScaled);
                 List<UnitConversion> conversions = database.inventoryDao()
                         .getActiveUnitConversions(item.itemId);
-                runOnUiThread(() -> showReturnQuantity(
-                        invoice, line, saleReturn, item, remainingScaled, conversions));
+                String baseUnitName = database.inventoryDao().getUnitName(item.baseUnitId);
+                ArrayList<String> conversionNames = new ArrayList<>();
+                for (UnitConversion conversion : conversions) {
+                    conversionNames.add(database.inventoryDao().getUnitName(conversion.unitId));
+                }
+                runOnUiThread(() -> showReturnQuantity(invoice, line, saleReturn, item,
+                        remainingScaled, conversions, baseUnitName, conversionNames));
             } catch (RuntimeException exception) {
                 showError("تعذر قراءة الكمية المتبقية ووحدات الصنف", exception);
             }
@@ -843,15 +848,16 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
 
     private void showReturnQuantity(Invoice invoice, InvoiceLine line, boolean saleReturn,
                                    InventoryItem item, long remainingScaled,
-                                   List<UnitConversion> conversions) {
+                                   List<UnitConversion> conversions, String baseName,
+                                   List<String> conversionNames) {
         LinearLayout form = createForm();
         ArrayList<String> unitIds = new ArrayList<>();
         ArrayList<String> unitLabels = new ArrayList<>();
         unitIds.add(null);
-        String baseName = database.inventoryDao().getUnitName(item.baseUnitId);
         unitLabels.add((baseName == null ? "الوحدة الأساسية" : baseName) + " (أساسية)");
-        for (UnitConversion conversion : conversions) {
-            String name = database.inventoryDao().getUnitName(conversion.unitId);
+        for (int conversionIndex = 0; conversionIndex < conversions.size(); conversionIndex++) {
+            UnitConversion conversion = conversions.get(conversionIndex);
+            String name = conversionNames.get(conversionIndex);
             if (name != null && conversion.baseUnitsPerUnitScaled > 0) {
                 unitIds.add(conversion.unitId);
                 unitLabels.add(name + " — معامل " + QuantityMath.fromScaled(
@@ -889,7 +895,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         };
         returnUnit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View view,
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view,
                                        int position, long id) {
                 updateRemaining.run();
             }
