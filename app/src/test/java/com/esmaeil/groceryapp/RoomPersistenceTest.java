@@ -1472,4 +1472,62 @@ public class RoomPersistenceTest {
             database.close();
         }
     }
+
+    @Test
+    public void barcodeDeactivationAndUnitConversionChangesPreserveItemHistory() {
+        AppDatabase database = openDatabase();
+        try {
+            InventoryItem item = new InventoryItem();
+            item.itemId = "catalog-safe-item";
+            item.itemName = "صنف اختبار الكتالوج";
+            item.barcode = "CATALOG-LEGACY";
+            item.quantity = 3;
+            item.quantityScaled = 3_000_000L;
+            item.purchasePriceAverage = 25;
+            item.sellingPrice = 40;
+            database.inventoryDao().insertItem(item);
+
+            ItemBarcode barcode = new ItemBarcode();
+            barcode.barcodeId = "catalog-barcode-id";
+            barcode.itemId = item.itemId;
+            barcode.barcode = "CATALOG-EXTRA";
+            barcode.createdAt = System.currentTimeMillis();
+            database.inventoryDao().insertBarcode(barcode);
+            assertEquals(item.itemId,
+                    database.inventoryDao().getItemByBarcode("CATALOG-EXTRA").itemId);
+
+            assertEquals(1, database.inventoryDao().disableBarcode(barcode.barcodeId));
+            assertNull(database.inventoryDao().getItemByBarcode("CATALOG-EXTRA"));
+            assertEquals(item.itemId,
+                    database.inventoryDao().getItemByBarcode("CATALOG-LEGACY").itemId);
+
+            Unit unit = new Unit();
+            unit.unitId = "catalog-case-unit";
+            unit.unitName = "كرتون";
+            database.erpDao().insertUnit(unit);
+            UnitConversion conversion = new UnitConversion();
+            conversion.conversionId = "catalog-case-conversion";
+            conversion.itemId = item.itemId;
+            conversion.unitId = unit.unitId;
+            conversion.baseUnitsPerUnit = 12;
+            conversion.baseUnitsPerUnitScaled = 12_000_000L;
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO unit_conversions (conversionId,itemId,unitId,baseUnitsPerUnit,"
+                            + "baseUnitsPerUnitScaled,isActive) VALUES (?,?,?,?,?,1)",
+                    new Object[]{conversion.conversionId, conversion.itemId, conversion.unitId,
+                            conversion.baseUnitsPerUnit, conversion.baseUnitsPerUnitScaled});
+            assertEquals(1, database.inventoryDao().getActiveUnitConversions(item.itemId).size());
+            conversion.isActive = false;
+            assertEquals(1, database.inventoryDao().updateUnitConversion(conversion));
+            assertTrue(database.inventoryDao().getActiveUnitConversions(item.itemId).isEmpty());
+
+            InventoryItem stored = database.inventoryDao().getItem(item.itemId);
+            assertEquals(3L, stored.quantity);
+            assertEquals(3_000_000L, stored.quantityScaled);
+            assertEquals(25L, stored.purchasePriceAverage);
+            assertNotNull(database.inventoryDao().getBarcodesForItem(item.itemId).get(0));
+        } finally {
+            database.close();
+        }
+    }
 }

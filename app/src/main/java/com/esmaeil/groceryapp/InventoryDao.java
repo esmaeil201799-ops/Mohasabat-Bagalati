@@ -25,6 +25,21 @@ public interface InventoryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertBarcode(ItemBarcode barcode);
 
+    @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId LIMIT 1")
+    UnitConversion getUnitConversion(String itemId, String unitId);
+
+    @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND isActive = 1 ORDER BY conversionId")
+    List<UnitConversion> getActiveUnitConversions(String itemId);
+
+    @Update
+    int updateUnitConversion(UnitConversion conversion);
+
+    @Query("SELECT * FROM inventory_items WHERE isActive = 0 ORDER BY itemName COLLATE NOCASE")
+    List<InventoryItem> getArchivedItems();
+
+    @Query("UPDATE inventory_items SET isActive = 1 WHERE itemId = :itemId AND isActive = 0")
+    int restoreItem(String itemId);
+
     @Query("SELECT * FROM item_barcodes WHERE itemId = :itemId ORDER BY createdAt, barcode")
     List<ItemBarcode> getBarcodesForItem(String itemId);
 
