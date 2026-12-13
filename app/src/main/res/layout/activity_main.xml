@@ -199,6 +199,11 @@
             android:backgroundTint="#DCEBE4"
             android:textColor="#174B3D" />
         <Button
+            android:id="@+id/btnScheduleAccountingClose"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="جدولة الإقفال التلقائي (يومي / شهري)" />
+        <Button
             android:id="@+id/btnCloseAccountingPeriod"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

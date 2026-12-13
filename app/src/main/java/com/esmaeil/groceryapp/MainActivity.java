@@ -199,6 +199,20 @@ public class MainActivity extends AppCompatActivity {
         } else {
             closePeriodButton.setOnClickListener(view -> showAccountingPeriodCloseDialog());
         }
+        Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
+        if (currentUser == null || !SessionManager.isAllowed(
+                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
+            scheduleCloseButton.setVisibility(View.GONE);
+        } else {
+            scheduleCloseButton.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
+        }
+        databaseExecutor.execute(() -> {
+            try {
+                AccountingPeriodScheduler.scheduleNext(database, this);
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> showDatabaseError("تعذر تهيئة جدولة الإقفال", exception));
+            }
+        });
         findViewById(R.id.btnExchangeRates).setOnClickListener(view -> showExchangeRateDialog());
         findViewById(R.id.btnArchiveManagement).setOnClickListener(view -> showArchiveManagement());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
@@ -218,6 +232,64 @@ public class MainActivity extends AppCompatActivity {
 
         refreshDashboard();
         loadItemSuggestions("");
+    }
+
+    private void showAccountingPeriodScheduleDialog() {
+        AppUser actor = SessionManager.currentUser(database);
+        if (actor == null || !SessionManager.isAllowed(
+                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
+            showMessage("جدولة الإقفال متاحة للمالك والمدير فقط");
+            return;
+        }
+        databaseExecutor.execute(() -> {
+            try {
+                String saved = database.erpDao().getSetting(AccountingPeriodScheduler.SETTING_KEY);
+                String last = database.erpDao().getSetting(AccountingPeriodScheduler.LAST_RESULT_KEY);
+                runOnUiThread(() -> {
+                    LinearLayout form = createForm();
+                    Spinner mode = new Spinner(this);
+                    String[] labels = {"إيقاف الجدولة", "إقفال يومي", "إقفال شهري"};
+                    mode.setAdapter(new ArrayAdapter<>(this,
+                            android.R.layout.simple_spinner_dropdown_item, labels));
+                    form.addView(mode);
+                    EditText time = addField(form, "وقت التنفيذ المحلي (HH:mm)", "23:55", false);
+                    if (saved != null) {
+                        String[] parts = saved.split("\\|", -1);
+                        if (parts.length == 2) {
+                            time.setText(parts[1]);
+                            mode.setSelection("DAILY".equals(parts[0]) ? 1
+                                    : "MONTHLY".equals(parts[0]) ? 2 : 0);
+                        }
+                    }
+                    String status = AccountingPeriodScheduler.formatLastResult(last);
+                    new AlertDialog.Builder(this)
+                            .setTitle("جدولة الإقفال التلقائي")
+                            .setMessage(status + "\nيُمنع الإقفال عند وجود فواتير معلقة أو قيود غير سليمة، "
+                                    + "ويُحفظ سبب المنع لإرشادك قبل المحاولة التالية.")
+                            .setView(form)
+                            .setNegativeButton("إلغاء", null)
+                            .setPositiveButton("حفظ الجدولة", (dialog, which) -> {
+                                String selectedMode = mode.getSelectedItemPosition() == 1
+                                        ? "DAILY" : mode.getSelectedItemPosition() == 2
+                                        ? "MONTHLY" : "OFF";
+                                String selectedTime = time.getText().toString().trim();
+                                databaseExecutor.execute(() -> {
+                                    try {
+                                        SessionManager.require(database,
+                                                SessionManager.Permission.MANAGE_ACCOUNTING);
+                                        AccountingPeriodScheduler.configure(database, this,
+                                                selectedMode, selectedTime);
+                                        runOnUiThread(() -> showMessage("تم حفظ إعداد الإقفال التلقائي"));
+                                    } catch (RuntimeException exception) {
+                                        showDatabaseError("تعذر حفظ جدولة الإقفال", exception);
+                                    }
+                                });
+                            }).show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر قراءة إعداد جدولة الإقفال", exception);
+            }
+        });
     }
 
     private void showAccountingPeriodCloseDialog() {
