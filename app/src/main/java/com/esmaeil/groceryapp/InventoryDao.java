@@ -25,6 +25,9 @@ public interface InventoryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertBarcode(ItemBarcode barcode);
 
+    @Query("SELECT unitName FROM units WHERE unitId = :unitId LIMIT 1")
+    String getUnitName(String unitId);
+
     @Query("SELECT * FROM unit_conversions WHERE itemId = :itemId AND unitId = :unitId AND isActive = 1 AND baseUnitsPerUnitScaled > 0 LIMIT 1")
     UnitConversion getUnitConversion(String itemId, String unitId);
 

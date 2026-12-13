@@ -69,12 +69,14 @@ public final class SaleService {
             }
 
             List<InventoryItem> items = new ArrayList<>();
+            List<Long> conversionFactors = new ArrayList<>();
+            List<Long> baseQuantities = new ArrayList<>();
             Set<String> itemIds = new HashSet<>();
             long total = 0;
             long cost = 0;
             for (SaleLine line : requestedLines) {
                 if (line == null || line.itemId == null || line.itemId.trim().isEmpty()
-                        || line.quantity <= 0 || !itemIds.add(line.itemId)) {
+                        || line.quantityScaled <= 0 || !itemIds.add(line.itemId)) {
                     throw new IllegalArgumentException(
                             "كل صنف يجب أن يكون فريدًا وذا كمية موجبة");
                 }
@@ -84,19 +86,20 @@ public final class SaleService {
                     throw new IllegalArgumentException(
                             "الصنف غير موجود أو عملته لا تطابق عملة البيع");
                 }
+                long factorScaled = ItemQuantity.factorFor(database, item, line.selectedUnitId);
+                long baseQuantityScaled = QuantityMath.convertToBase(line.quantityScaled, factorScaled);
                 if (item.sellingPrice <= 0 || item.purchasePriceAverage < 0
-                        || item.quantity < line.quantity
-                        || item.quantityScaled < QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity))) {
+                        || item.quantityScaled < baseQuantityScaled) {
                     throw new IllegalStateException(
                             "السعر غير صالح أو الكمية المتاحة غير كافية للصنف " + item.itemName);
                 }
                 items.add(item);
+                conversionFactors.add(factorScaled);
+                baseQuantities.add(baseQuantityScaled);
                 total = FinancialMath.add(total,
-                        FinancialMath.multiply(item.sellingPrice, line.quantity));
-                long lineQuantityScaled = QuantityMath.toScaled(
-                        java.math.BigDecimal.valueOf(line.quantity));
+                        QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled));
                 cost = FinancialMath.add(cost, InventoryEngine.valueAtAverageCostScaled(
-                        lineQuantityScaled, item.purchasePriceAverage));
+                        baseQuantityScaled, item.purchasePriceAverage));
             }
 
             long amountPaid = payFullAmount ? total : paid;
@@ -168,18 +171,24 @@ public final class SaleService {
                 line.lineId = UUID.randomUUID().toString();
                 line.invoiceId = invoiceId;
                 line.itemId = item.itemId;
-                line.quantity = request.quantity;
-                line.enteredQuantityScaled = QuantityMath.toScaled(
-                        java.math.BigDecimal.valueOf(request.quantity));
-                line.conversionFactorScaled = QuantityMath.SCALE;
-                line.baseQuantityScaled = line.enteredQuantityScaled;
+                long baseQuantityScaled = baseQuantities.get(i);
+                long factorScaled = conversionFactors.get(i);
+                line.quantity = QuantityMath.wholeUnitsFloor(baseQuantityScaled);
+                line.enteredQuantityScaled = request.quantityScaled;
+                line.conversionFactorScaled = factorScaled;
+                line.baseQuantityScaled = baseQuantityScaled;
+                line.selectedUnitId = request.selectedUnitId;
+                line.selectedUnitName = request.selectedUnitId == null ? null
+                        : database.inventoryDao().getUnitName(request.selectedUnitId);
                 line.unitPrice = item.sellingPrice;
                 line.costAtPosting = item.purchasePriceAverage;
-                line.lineTotal = FinancialMath.multiply(item.sellingPrice, request.quantity);
+                line.lineTotal = QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled);
                 invoiceLines.add(line);
 
-                if (database.inventoryDao().decreaseStock(item.itemId, request.quantity,
-                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity))) != 1) {
+                long remainingScaled = QuantityMath.subtractStock(item.quantityScaled, baseQuantityScaled);
+                if (database.inventoryDao().decreaseStockScaled(item.itemId,
+                        QuantityMath.wholeUnitsFloor(remainingScaled), remainingScaled,
+                        baseQuantityScaled) != 1) {
                     throw new IllegalStateException(
                             "تغير المخزون أثناء البيع؛ لم تُحفظ الفاتورة");
                 }
@@ -188,9 +197,8 @@ public final class SaleService {
                 movement.itemId = item.itemId;
                 movement.referenceId = invoiceId;
                 movement.movementType = "SALE";
-                movement.quantityChange = -request.quantity;
-                movement.quantityChangeScaled = -QuantityMath.toScaled(
-                        java.math.BigDecimal.valueOf(request.quantity));
+                movement.quantityChange = -QuantityMath.wholeUnitsFloor(baseQuantityScaled);
+                movement.quantityChangeScaled = -baseQuantityScaled;
                 movement.costAtTheTime = item.purchasePriceAverage;
                 movement.currencyCode = currencyCode;
                 movement.date = AppDateTime.formatUtc(timestamp);
@@ -260,7 +268,8 @@ public final class SaleService {
             if (line == null) {
                 value.append("|null");
             } else {
-                value.append('|').append(line.itemId).append(':').append(line.quantity);
+                value.append('|').append(line.itemId).append(':').append(line.quantityScaled)
+                        .append(':').append(line.selectedUnitId);
             }
         }
         return value.toString();
@@ -269,10 +278,28 @@ public final class SaleService {
     public static final class SaleLine {
         public final String itemId;
         public final long quantity;
+        public final long quantityScaled;
+        public final String selectedUnitId;
 
         public SaleLine(String itemId, long quantity) {
+            this(itemId, quantity, null);
+        }
+
+        private SaleLine(String itemId, long quantity, String selectedUnitId) {
             this.itemId = itemId;
             this.quantity = quantity;
+            this.quantityScaled = QuantityMath.toScaled(java.math.BigDecimal.valueOf(quantity));
+            this.selectedUnitId = selectedUnitId;
+        }
+
+        public SaleLine(String itemId, java.math.BigDecimal quantity, String selectedUnitId) {
+            if (quantity == null || quantity.signum() <= 0) {
+                throw new IllegalArgumentException("الكمية يجب أن تكون موجبة");
+            }
+            this.itemId = itemId;
+            this.quantity = quantity.longValue();
+            this.quantityScaled = QuantityMath.toScaled(quantity);
+            this.selectedUnitId = selectedUnitId;
         }
     }
 }
