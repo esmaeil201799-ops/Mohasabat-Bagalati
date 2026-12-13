@@ -10,6 +10,49 @@ public final class InventoryCatalogService {
         this.database = database;
     }
 
+    /** Archives an item without deleting its stock movements or accounting history. */
+    public void archiveItem(String itemId, String reason) {
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
+        if (itemId == null || itemId.trim().isEmpty()
+                || reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("الصنف وسبب الإيقاف مطلوبان");
+        }
+        database.runInTransaction(() -> {
+            InventoryItem item = database.inventoryDao().getItem(itemId);
+            if (item == null || !item.isActive) {
+                throw new IllegalStateException("الصنف غير موجود أو موقوف مسبقاً");
+            }
+            if (item.quantityScaled != 0 || item.quantity != 0) {
+                throw new IllegalStateException("لا يمكن إيقاف صنف له رصيد مخزني؛ سوِّ الرصيد أولاً");
+            }
+            if (database.inventoryDao().softDeleteItem(itemId) != 1) {
+                throw new IllegalStateException("تعذر إيقاف الصنف");
+            }
+            AccountingAccounts.audit(database, actor.userId, "ARCHIVE", "INVENTORY_ITEM",
+                    itemId, reason.trim(), System.currentTimeMillis());
+        });
+    }
+
+    /** Restores an archived item; all historical records remain linked to the same item ID. */
+    public void restoreItem(String itemId, String reason) {
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
+        if (itemId == null || itemId.trim().isEmpty()
+                || reason == null || reason.trim().isEmpty()) {
+            throw new IllegalArgumentException("الصنف وسبب الاستعادة مطلوبان");
+        }
+        database.runInTransaction(() -> {
+            InventoryItem item = database.inventoryDao().getItem(itemId);
+            if (item == null || item.isActive) {
+                throw new IllegalStateException("الصنف غير موجود في الأرشيف");
+            }
+            if (database.inventoryDao().restoreItem(itemId) != 1) {
+                throw new IllegalStateException("تعذرت استعادة الصنف");
+            }
+            AccountingAccounts.audit(database, actor.userId, "RESTORE", "INVENTORY_ITEM",
+                    itemId, reason.trim(), System.currentTimeMillis());
+        });
+    }
+
     public ItemBarcode addBarcode(String itemId, String barcodeValue) {
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
         String normalized = barcodeValue == null ? "" : barcodeValue.trim();
