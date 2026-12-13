@@ -161,10 +161,13 @@ public final class ReturnService {
             }
             if (original.total < 0 || original.paid < 0 || original.returnedAmount < 0
                     || original.paid > original.total
-                    || original.returnedAmount > original.total - original.paid) {
+                    || original.returnedAmount > original.total) {
                 throw new IllegalStateException("رصيد الفاتورة الأصلية غير متزن");
             }
-            long outstanding = original.total - original.paid - original.returnedAmount;
+            // Returned value can exceed the original receivable when the customer
+            // already paid; the excess is refunded from cash (or credited to the customer).
+            long outstanding = Math.max(0L,
+                    original.total - original.paid - original.returnedAmount);
             long partnerAdjustment = Math.min(total, outstanding);
             long cashAmount = total - partnerAdjustment;
             if (saleReturn && cashAmount > database.erpDao().getCashBalance(currency)) {
