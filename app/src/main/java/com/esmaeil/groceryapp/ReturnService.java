@@ -170,8 +170,17 @@ public final class ReturnService {
                     original.total - original.paid - original.returnedAmount);
             long partnerAdjustment = Math.min(total, outstanding);
             long cashAmount = total - partnerAdjustment;
-            if (saleReturn && cashAmount > database.erpDao().getCashBalance(currency)) {
-                throw new IllegalStateException("رصيد الصندوق لا يكفي لرد المبلغ");
+            long customerCreditAmount = 0;
+            if (saleReturn) {
+                long availableCash = Math.max(0L, database.erpDao().getCashBalance(currency));
+                if (cashAmount > availableCash) {
+                    if (original.partnerId == null) {
+                        throw new IllegalStateException(
+                                "رصيد الصندوق لا يكفي؛ اربط الفاتورة بعميل لتسجيل الفائض رصيداً له");
+                    }
+                    customerCreditAmount = cashAmount - availableCash;
+                    cashAmount = availableCash;
+                }
             }
 
             CashBox cashBox = cashAmount > 0
@@ -190,7 +199,8 @@ public final class ReturnService {
             returnInvoice.subtotal = total;
             returnInvoice.total = total;
             returnInvoice.paid = cashAmount;
-            returnInvoice.paymentStatus = "PAID";
+            returnInvoice.paymentStatus = customerCreditAmount > 0
+                    ? "CREDIT_BALANCE" : "PAID";
             returnInvoice.status = "POSTED";
 
             String partnerAccount = AccountingAccounts.account(database,
@@ -226,10 +236,12 @@ public final class ReturnService {
             if (saleReturn) {
                 journalLines.add(AccountingAccounts.line(
                         entry.entryId, differenceAccount, null, total, 0));
-                if (partnerAdjustment > 0) {
+                long partnerCredit = FinancialMath.add(
+                        partnerAdjustment, customerCreditAmount);
+                if (partnerCredit > 0) {
                     journalLines.add(AccountingAccounts.line(
                             entry.entryId, partnerAccount, original.partnerId,
-                            0, partnerAdjustment));
+                            0, partnerCredit));
                 }
                 if (cashAmount > 0) {
                     journalLines.add(AccountingAccounts.line(

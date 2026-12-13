@@ -1721,6 +1721,55 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void mixedSaleReturnRefundsAvailableCashAndPostsExcessAsCustomerCredit() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "mixed-refund-item", 3, 4, 10);
+            SaleService.SaleLine line = new SaleService.SaleLine("mixed-refund-item", 3);
+            Invoice sale = new SaleService(database).postSale(
+                    Collections.singletonList(line), 25, "عميل رصيد مرتجع",
+                    MoneyCurrency.YER, "mixed-refund-sale");
+            assertEquals(30L, sale.total);
+            assertEquals(25L, sale.paid);
+            assertNotNull(sale.partnerId);
+            assertEquals(25L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+
+            CashMovement cashUse = new CashMovement();
+            cashUse.movementId = "mixed-refund-cash-use";
+            cashUse.cashBoxId = sale.cashBoxId;
+            cashUse.referenceType = "TEST_CASH_USE";
+            cashUse.referenceId = "mixed-refund-cash-use";
+            cashUse.amount = -20;
+            cashUse.createdAt = System.currentTimeMillis();
+            database.erpDao().insertCashMovement(cashUse);
+            assertEquals(5L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 3, true)), "mixed-refund-return");
+
+            assertEquals(5L, returned.paid);
+            assertEquals("CREDIT_BALANCE", returned.paymentStatus);
+            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(3_000_000L,
+                    database.inventoryDao().getItem("mixed-refund-item").quantityScaled);
+            try (Cursor cursor = database.getOpenHelper().getReadableDatabase().query(
+                    "SELECT COALESCE(SUM(credit), 0) FROM journal_lines "
+                            + "WHERE entryId = ? AND partnerId = ?",
+                    new String[]{returned.journalEntryId, sale.partnerId})) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals(25L, cursor.getLong(0));
+            }
+            assertBalancedJournal(database, sale.journalEntryId);
+            assertBalancedJournal(database, returned.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void fractionalSaleAndReturnUseUnitSnapshotsAndScaledStock() {
         AppDatabase database = openDatabase();
         try {
