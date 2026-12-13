@@ -821,6 +821,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showItemEditor(InventoryItem existing) {
+        databaseExecutor.execute(() -> {
+            try {
+                UnitCatalogService.ensureStandardUnits(database);
+                List<Unit> units = database.inventoryDao().getAllUnits();
+                runOnUiThread(() -> showItemEditor(existing, units));
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل وحدات الأصناف", exception);
+            }
+        });
+    }
+
+    private void showItemEditor(InventoryItem existing, List<Unit> units) {
+        if (units == null || units.isEmpty()) {
+            showMessage("أضف وحدة قياس قبل إنشاء الصنف");
+            return;
+        }
         LinearLayout form = createForm();
         EditText name = addField(form, "اسم الصنف", existing == null ? "" : existing.itemName, false);
         EditText barcode = addField(form, "الباركود (اختياري)", existing == null
@@ -830,9 +846,31 @@ public class MainActivity extends AppCompatActivity {
         scanBarcode.setText("مسح الباركود بالكاميرا");
         scanBarcode.setOnClickListener(view -> openBarcodeScanner());
         form.addView(scanBarcode);
+        ArrayList<String> unitLabels = new ArrayList<>();
+        ArrayList<String> unitIds = new ArrayList<>();
+        int selectedUnitIndex = 0;
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
+            unitLabels.add(unit.unitName);
+            unitIds.add(unit.unitId);
+            if (existing != null && unit.unitId.equals(existing.baseUnitId)) {
+                selectedUnitIndex = i;
+            }
+        }
+        Spinner baseUnit = new Spinner(this);
+        ArrayAdapter<String> unitAdapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, unitLabels);
+        unitAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        baseUnit.setAdapter(unitAdapter);
+        baseUnit.setSelection(selectedUnitIndex);
+        if (existing != null) {
+            baseUnit.setEnabled(false);
+        }
+        form.addView(baseUnit);
         EditText quantity = addField(form, existing == null
-                ? "كمية الرصيد الافتتاحي (0 بلا رصيد)" : "الكمية الحالية",
-                existing == null ? "0" : Long.toString(existing.quantity), true);
+                ? "كمية الرصيد الافتتاحي بالوحدة الأساسية (يدعم الكسور)" : "الكمية الحالية",
+                existing == null ? "0" : QuantityMath.fromScaled(existing.quantityScaled)
+                        .stripTrailingZeros().toPlainString(), true);
         EditText unitCost = addField(form, existing == null
                 ? "تكلفة الوحدة الافتتاحية (0 بلا رصيد)" : "متوسط تكلفة الوحدة",
                 existing == null ? "0" : Long.toString(existing.purchasePriceAverage), true);
@@ -866,12 +904,18 @@ public class MainActivity extends AppCompatActivity {
                     String itemName = name.getText().toString().trim();
                     String rawPrice = sellingPrice.getText().toString().trim();
                     long price;
-                    long initialQuantity;
+                    java.math.BigDecimal initialQuantity;
                     long initialCost;
                     long minimumStock;
                     try {
                         price = Long.parseLong(rawPrice);
-                        initialQuantity = parseNonNegative(quantity.getText().toString());
+                        initialQuantity = new java.math.BigDecimal(
+                                quantity.getText().toString().trim().isEmpty()
+                                        ? "0" : quantity.getText().toString().trim());
+                        if (initialQuantity.signum() < 0) {
+                            throw new IllegalArgumentException("الكمية لا يمكن أن تكون سالبة");
+                        }
+                        QuantityMath.toScaled(initialQuantity);
                         initialCost = parseNonNegative(unitCost.getText().toString());
                         minimumStock = parseNonNegative(minStock.getText().toString());
                     } catch (NumberFormatException exception) {
@@ -885,7 +929,7 @@ public class MainActivity extends AppCompatActivity {
                         showMessage("اسم الصنف وسعر البيع الموجب مطلوبان");
                         return;
                     }
-                    if ((initialQuantity == 0) != (initialCost == 0)) {
+                    if ((initialQuantity.signum() == 0) != (initialCost == 0)) {
                         showMessage("أدخل كمية وتكلفة افتتاحيتين موجبتين معًا، أو اتركهما صفرًا");
                         return;
                     }
@@ -896,6 +940,7 @@ public class MainActivity extends AppCompatActivity {
                         item.purchasePriceAverage = 0;
                         item.minStockAlert = 0;
                         item.category = "عام";
+                        item.baseUnitId = unitIds.get(baseUnit.getSelectedItemPosition());
                     }
                     item.itemName = itemName;
                     item.barcode = barcode.getText().toString().trim();
@@ -911,8 +956,9 @@ public class MainActivity extends AppCompatActivity {
                                     SessionManager.Permission.MANAGE_INVENTORY);
                             if (existing == null) {
                                 String fingerprint = item.itemName + "|" + item.barcode + "|"
-                                        + initialQuantity + "|" + initialCost + "|" + price + "|" + minimumStock
-                                        + "|" + item.currencyCode;
+                                        + initialQuantity.stripTrailingZeros().toPlainString() + "|"
+                                        + initialCost + "|" + price + "|" + minimumStock
+                                        + "|" + item.currencyCode + "|" + item.baseUnitId;
                                 String operationKey = pendingKey("inventory-item", fingerprint);
                                 new InventoryService(database).createItem(
                                         item, initialQuantity, initialCost, operationKey);

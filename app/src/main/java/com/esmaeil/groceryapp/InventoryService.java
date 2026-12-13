@@ -12,21 +12,34 @@ public final class InventoryService {
 
     public void createItem(InventoryItem item, long openingQuantity, long unitCost,
                            String idempotencyKey) {
+        createItem(item, java.math.BigDecimal.valueOf(openingQuantity), unitCost,
+                idempotencyKey);
+    }
+
+    /** Creates an item with an optional fractional opening balance in its selected base unit. */
+    public void createItem(InventoryItem item, java.math.BigDecimal openingQuantity,
+                           long unitCost, String idempotencyKey) {
         AppUser actor = SessionManager.require(
                 database, SessionManager.Permission.MANAGE_INVENTORY);
         if (item == null || item.itemId == null || item.itemId.trim().isEmpty()
                 || item.itemName == null || item.itemName.trim().isEmpty()
-                || item.sellingPrice <= 0 || openingQuantity < 0 || unitCost < 0
-                || (openingQuantity == 0) != (unitCost == 0)
+                || item.sellingPrice <= 0 || openingQuantity == null
+                || openingQuantity.signum() < 0 || unitCost < 0
+                || (openingQuantity.signum() == 0) != (unitCost == 0)
                 || idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
             throw new IllegalArgumentException("بيانات الصنف والكمية والتكلفة غير صالحة");
         }
+        final long openingQuantityScaled = QuantityMath.toScaled(openingQuantity);
         MoneyCurrency.requireSupported(item.currencyCode);
         database.runInTransaction(() -> {
+            if (item.baseUnitId != null
+                    && database.inventoryDao().getUnitName(item.baseUnitId) == null) {
+                throw new IllegalArgumentException("الوحدة الأساسية المختارة غير موجودة");
+            }
             String settingKey = "inventory_item_create:" + idempotencyKey;
             String fingerprint = item.itemName + "|" + item.barcode + "|"
-                    + openingQuantity + "|" + unitCost + "|" + item.sellingPrice
-                    + "|" + item.currencyCode;
+                    + openingQuantity.stripTrailingZeros().toPlainString() + "|" + unitCost
+                    + "|" + item.sellingPrice + "|" + item.currencyCode + "|" + item.baseUnitId;
             String previousFingerprint = database.erpDao().getSetting(settingKey);
             if (previousFingerprint != null) {
                 if (!previousFingerprint.equals(fingerprint)) {
@@ -41,9 +54,8 @@ public final class InventoryService {
             item.isActive = true;
             database.inventoryDao().insertItem(item);
             long timestamp = System.currentTimeMillis();
-            if (openingQuantity > 0) {
-                postOpeningStockInTransaction(item.itemId,
-                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(openingQuantity)),
+            if (openingQuantityScaled > 0) {
+                postOpeningStockInTransaction(item.itemId, openingQuantityScaled,
                         unitCost, idempotencyKey, actor);
             }
             AppSetting setting = new AppSetting();

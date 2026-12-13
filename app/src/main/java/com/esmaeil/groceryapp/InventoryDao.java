@@ -12,6 +12,12 @@ public interface InventoryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertItem(InventoryItem item);
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    void insertUnitIfMissing(Unit unit);
+
+    @Query("SELECT * FROM units ORDER BY unitName COLLATE NOCASE")
+    List<Unit> getAllUnits();
+
     @Query("SELECT * FROM inventory_items WHERE itemId = :itemId LIMIT 1")
     InventoryItem getItem(String itemId);
 

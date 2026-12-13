@@ -1025,6 +1025,43 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void createItemAcceptsFractionalOpeningStockAndPersistsBaseUnit() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            Unit kilogram = new Unit();
+            kilogram.unitId = "create-fractional-kilogram";
+            kilogram.unitName = "كيلو";
+            database.inventoryDao().insertUnitIfMissing(kilogram);
+            InventoryItem item = new InventoryItem();
+            item.itemId = "created-fractional-item";
+            item.itemName = "صنف افتتاحي كسري";
+            item.baseUnitId = kilogram.unitId;
+            item.sellingPrice = 300;
+            InventoryService service = new InventoryService(database);
+            java.math.BigDecimal opening = new java.math.BigDecimal("0.375");
+            service.createItem(item, opening, 120, "created-fractional-item-key");
+            InventoryItem stored = database.inventoryDao().getItem(item.itemId);
+            assertEquals(kilogram.unitId, stored.baseUnitId);
+            assertEquals(375_000L, stored.quantityScaled);
+            assertEquals(0L, stored.quantity);
+            assertEquals(120L, stored.purchasePriceAverage);
+            StockMovement movement = database.inventoryDao().getMovementByReference(
+                    "created-fractional-item-key", "OPENING_STOCK");
+            assertEquals(375_000L, movement.quantityChangeScaled);
+            assertBalancedJournal(database, database.accountDao()
+                    .getJournalEntryByReference("OPENING_STOCK",
+                            "created-fractional-item-key").entryId);
+            service.createItem(item, opening, 120, "created-fractional-item-key");
+            assertEquals(375_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+            assertEquals(1, countRows(database, "inventory_items"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void fractionalOpeningStockPostsScaledQuantityAndIsIdempotent() {
         AppDatabase database = openDatabase();
         try {
