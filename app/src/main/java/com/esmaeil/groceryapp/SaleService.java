@@ -93,8 +93,10 @@ public final class SaleService {
                 items.add(item);
                 total = FinancialMath.add(total,
                         FinancialMath.multiply(item.sellingPrice, line.quantity));
-                cost = FinancialMath.add(cost,
-                        FinancialMath.multiply(item.purchasePriceAverage, line.quantity));
+                long lineQuantityScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(line.quantity));
+                cost = FinancialMath.add(cost, InventoryEngine.valueAtAverageCostScaled(
+                        lineQuantityScaled, item.purchasePriceAverage));
             }
 
             long amountPaid = payFullAmount ? total : paid;

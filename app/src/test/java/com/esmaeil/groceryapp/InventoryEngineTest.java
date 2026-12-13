@@ -31,4 +31,17 @@ public class InventoryEngineTest {
     public void rejectsZeroPurchaseQuantity() {
         InventoryEngine.calculateNewWeightedAverage(2, 10, 0, 20, 0);
     }
+
+    @Test
+    public void weightedAverageUsesFractionalScaledQuantities() {
+        assertEquals(150L, InventoryEngine.calculateNewWeightedAverageScaled(
+                500_000L, 100L, 500_000L, 200L, 0L));
+        assertEquals(150L, InventoryEngine.valueAtAverageCostScaled(1_000_000L, 150L));
+        assertEquals(75L, InventoryEngine.valueAtAverageCostScaled(500_000L, 150L));
+    }
+
+    @Test(expected = ArithmeticException.class)
+    public void rejectsScaledInventoryValueOverflow() {
+        InventoryEngine.valueAtAverageCostScaled(Long.MAX_VALUE, Long.MAX_VALUE);
+    }
 }

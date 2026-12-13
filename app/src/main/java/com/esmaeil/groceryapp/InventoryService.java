@@ -84,10 +84,11 @@ public final class InventoryService {
             throw new IllegalArgumentException("الصنف غير موجود أو غير نشط");
         }
         long newQuantity = FinancialMath.add(item.quantity, quantity);
-        long newQuantityScaled = Math.addExact(item.quantityScaled,
-                QuantityMath.toScaled(java.math.BigDecimal.valueOf(quantity)));
-        long newAverage = InventoryEngine.calculateNewWeightedAverage(item.quantity,
-                item.purchasePriceAverage, quantity, unitCost, 0);
+        long addedQuantityScaled = QuantityMath.toScaled(
+                java.math.BigDecimal.valueOf(quantity));
+        long newQuantityScaled = Math.addExact(item.quantityScaled, addedQuantityScaled);
+        long newAverage = InventoryEngine.calculateNewWeightedAverageScaled(
+                item.quantityScaled, item.purchasePriceAverage, addedQuantityScaled, unitCost, 0);
         long value = FinancialMath.multiply(quantity, unitCost);
         String currencyCode = MoneyCurrency.requireSupported(item.currencyCode);
 

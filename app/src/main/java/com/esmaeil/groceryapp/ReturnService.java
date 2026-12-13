@@ -109,15 +109,18 @@ public final class ReturnService {
                 returnLines.add(returnLine);
 
                 if (saleReturn && request.restock) {
-                    long oldValue = FinancialMath.multiply(
-                            item.quantity, item.purchasePriceAverage);
+                    long oldValue = InventoryEngine.valueAtAverageCostScaled(
+                            item.quantityScaled, item.purchasePriceAverage);
                     long newQuantity = FinancialMath.add(item.quantity, request.quantity);
+                    long returnedQuantityScaled = QuantityMath.toScaled(
+                            java.math.BigDecimal.valueOf(request.quantity));
                     long newQuantityScaled = Math.addExact(item.quantityScaled,
-                            QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity)));
-                    long newAverage = InventoryEngine.calculateNewWeightedAverage(
-                            item.quantity, item.purchasePriceAverage, request.quantity,
-                            originalLine.costAtPosting, 0);
-                    long newValue = FinancialMath.multiply(newQuantity, newAverage);
+                            returnedQuantityScaled);
+                    long newAverage = InventoryEngine.calculateNewWeightedAverageScaled(
+                            item.quantityScaled, item.purchasePriceAverage,
+                            returnedQuantityScaled, originalLine.costAtPosting, 0);
+                    long newValue = InventoryEngine.valueAtAverageCostScaled(
+                            newQuantityScaled, newAverage);
                     long increase = newValue - oldValue;
                     inventoryValueChange = FinancialMath.add(inventoryValueChange, increase);
                     if (database.inventoryDao().updateStockAndAverageCost(
@@ -129,16 +132,21 @@ public final class ReturnService {
                     movement.costAtTheTime = originalLine.costAtPosting;
                     movements.add(movement);
                 } else if (!saleReturn) {
-                    if (item.quantity < request.quantity) {
+                    if (item.quantity < request.quantity
+                            || item.quantityScaled < QuantityMath.toScaled(
+                                    java.math.BigDecimal.valueOf(request.quantity))) {
                         throw new IllegalStateException("المخزون الحالي لا يكفي لإرجاع الصنف للمورد");
                     }
-                    long oldValue = FinancialMath.multiply(
-                            item.quantity, item.purchasePriceAverage);
+                    long oldValue = InventoryEngine.valueAtAverageCostScaled(
+                            item.quantityScaled, item.purchasePriceAverage);
                     long newQuantity = item.quantity - request.quantity;
+                    long returnedQuantityScaled = QuantityMath.toScaled(
+                            java.math.BigDecimal.valueOf(request.quantity));
                     long newQuantityScaled = Math.subtractExact(item.quantityScaled,
-                            QuantityMath.toScaled(java.math.BigDecimal.valueOf(request.quantity)));
-                    long newAverage = newQuantity == 0 ? 0 : item.purchasePriceAverage;
-                    long newValue = FinancialMath.multiply(newQuantity, newAverage);
+                            returnedQuantityScaled);
+                    long newAverage = newQuantityScaled == 0 ? 0 : item.purchasePriceAverage;
+                    long newValue = InventoryEngine.valueAtAverageCostScaled(
+                            newQuantityScaled, newAverage);
                     inventoryValueChange = FinancialMath.add(
                             inventoryValueChange, oldValue - newValue);
                     if (database.inventoryDao().updateStockAndAverageCost(

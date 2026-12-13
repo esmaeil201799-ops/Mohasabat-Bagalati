@@ -82,16 +82,19 @@ public final class PurchaseService {
                 if (!currencyCode.equals(item.currencyCode)) {
                     throw new IllegalArgumentException("عملة الصنف لا تطابق عملة فاتورة الشراء");
                 }
-                long oldValue = FinancialMath.multiply(
-                        item.quantity, item.purchasePriceAverage);
+                long oldValue = InventoryEngine.valueAtAverageCostScaled(
+                        item.quantityScaled, item.purchasePriceAverage);
                 long newQuantity = FinancialMath.add(item.quantity, requestLine.quantity);
-                long newQuantityScaled = Math.addExact(item.quantityScaled,
-                        QuantityMath.toScaled(java.math.BigDecimal.valueOf(requestLine.quantity)));
+                long purchasedQuantityScaled = QuantityMath.toScaled(
+                        java.math.BigDecimal.valueOf(requestLine.quantity));
+                long newQuantityScaled = Math.addExact(item.quantityScaled, purchasedQuantityScaled);
                 long lineLandedCost = FinancialMath.add(lineTotals[i], costShares[i]);
                 long landedUnitCost = roundHalfUp(lineLandedCost, requestLine.quantity);
-                long newAverage = InventoryEngine.calculateNewWeightedAverage(item.quantity,
-                        item.purchasePriceAverage, requestLine.quantity, landedUnitCost, 0);
-                long newValue = FinancialMath.multiply(newQuantity, newAverage);
+                long newAverage = InventoryEngine.calculateNewWeightedAverageScaled(
+                        item.quantityScaled, item.purchasePriceAverage,
+                        purchasedQuantityScaled, landedUnitCost, 0);
+                long newValue = InventoryEngine.valueAtAverageCostScaled(
+                        newQuantityScaled, newAverage);
                 long lineInventoryChange = newValue - oldValue;
                 if (lineInventoryChange < 0) {
                     throw new IllegalStateException("نتجت قيمة مخزون سالبة؛ أُلغيت الفاتورة");
