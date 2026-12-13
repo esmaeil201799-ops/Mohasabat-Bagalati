@@ -144,11 +144,13 @@ public class RoomPersistenceTest {
                     "حساب اختبار مدين", "ASSET", MoneyCurrency.YER);
             String creditAccount = AccountingAccounts.account(database, "period-test-credit",
                     "حساب اختبار دائن", "LIABILITY", MoneyCurrency.YER);
-            JournalEntry entry = AccountingAccounts.newEntry(database,
-                    "قيد اختبار متوازن", "TEST", "period-close-balanced", 100);
-            AccountingEngine.postLines(database, entry, Arrays.asList(
-                    AccountingAccounts.line(entry.entryId, debitAccount, null, 100, 0),
-                    AccountingAccounts.line(entry.entryId, creditAccount, null, 0, 100)));
+            database.runInTransaction(() -> {
+                JournalEntry entry = AccountingAccounts.newEntry(database,
+                        "قيد اختبار متوازن", "TEST", "period-close-balanced", 100);
+                AccountingEngine.postLines(database, entry, Arrays.asList(
+                        AccountingAccounts.line(entry.entryId, debitAccount, null, 100, 0),
+                        AccountingAccounts.line(entry.entryId, creditAccount, null, 0, 100)));
+            });
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
             new PeriodCloseService(database).closeMonth("2025-01");
             assertNotNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
