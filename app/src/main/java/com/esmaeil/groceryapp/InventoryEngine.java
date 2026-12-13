@@ -11,10 +11,20 @@ public class InventoryEngine {
     public static long calculateNewWeightedAverage(long currentQuantity, long currentAverageCost,
                                                    long purchasedQuantity, long actualPurchasePrice,
                                                    long transportShare) {
-        return calculateNewWeightedAverageScaled(
-                Math.multiplyExact(currentQuantity, QuantityMath.SCALE), currentAverageCost,
-                Math.multiplyExact(purchasedQuantity, QuantityMath.SCALE),
-                actualPurchasePrice, transportShare);
+        if (currentQuantity < 0 || currentAverageCost < 0 || purchasedQuantity <= 0
+                || actualPurchasePrice < 0 || transportShare < 0) {
+            throw new IllegalArgumentException("الكميات والتكاليف يجب أن تكون غير سالبة، وكمية الشراء موجبة");
+        }
+        // Preserve the legacy whole-unit API without multiplying quantities by SCALE:
+        // valid long quantities can exceed the scaled-long representation.
+        BigInteger oldValue = BigInteger.valueOf(currentQuantity)
+                .multiply(BigInteger.valueOf(currentAverageCost));
+        BigInteger landedUnitCost = BigInteger.valueOf(actualPurchasePrice)
+                .add(BigInteger.valueOf(transportShare));
+        BigInteger newValue = BigInteger.valueOf(purchasedQuantity).multiply(landedUnitCost);
+        BigInteger totalQuantity = BigInteger.valueOf(currentQuantity)
+                .add(BigInteger.valueOf(purchasedQuantity));
+        return roundedAverage(oldValue.add(newValue), totalQuantity);
     }
 
     /** Weighted average based on the canonical six-decimal base-unit quantity. */
@@ -35,8 +45,11 @@ public class InventoryEngine {
         BigInteger newValue = BigInteger.valueOf(purchasedQuantityScaled).multiply(landedUnitCost);
         BigInteger totalQuantity = BigInteger.valueOf(currentQuantityScaled)
                 .add(BigInteger.valueOf(purchasedQuantityScaled));
-        BigInteger[] quotientAndRemainder = oldValue.add(newValue).divideAndRemainder(totalQuantity);
+        return roundedAverage(oldValue.add(newValue), totalQuantity);
+    }
 
+    private static long roundedAverage(BigInteger weightedValue, BigInteger totalQuantity) {
+        BigInteger[] quotientAndRemainder = weightedValue.divideAndRemainder(totalQuantity);
         if (quotientAndRemainder[1].shiftLeft(1).compareTo(totalQuantity) >= 0) {
             quotientAndRemainder[0] = quotientAndRemainder[0].add(BigInteger.ONE);
         }

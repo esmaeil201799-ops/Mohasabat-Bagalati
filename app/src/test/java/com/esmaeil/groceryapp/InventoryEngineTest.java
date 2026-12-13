@@ -22,6 +22,12 @@ public class InventoryEngineTest {
                 Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, 0));
     }
 
+    @Test
+    public void scaledApiRejectsUnrepresentableLegacyQuantityWithoutBreakingLegacyApi() {
+        assertEquals(20L, InventoryEngine.calculateNewWeightedAverage(
+                10_000_000_000_000L, 10L, 10_000_000_000_000L, 30L, 0L));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void rejectsNegativeStockOrCost() {
         InventoryEngine.calculateNewWeightedAverage(2, 10, -1, 20, 0);
