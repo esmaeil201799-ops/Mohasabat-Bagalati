@@ -1,6 +1,7 @@
 package com.esmaeil.groceryapp;
 
 import android.os.Bundle;
+import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -185,30 +186,40 @@ public final class AccountBalancesActivity extends AppCompatActivity {
             try {
                 List<AccountLedgerRow> rows =
                         database.accountDao().getPostedAccountLedger(account.accountId);
-                StringBuilder text = new StringBuilder();
-                text.append("الحساب: ").append(account.accountName).append('\n')
-                        .append("العملة: ").append(MoneyCurrency.displayName(account.currencyCode)).append("\n\n");
+                ArrayList<String> labels = new ArrayList<>();
                 long debit = 0;
                 long credit = 0;
                 for (AccountLedgerRow row : rows) {
                     debit = FinancialMath.add(debit, row.debit);
                     credit = FinancialMath.add(credit, row.credit);
-                    text.append(row.date == null ? "—" : row.date).append('\n')
-                            .append(row.description == null ? "حركة محاسبية" : row.description).append('\n')
-                            .append("المرجع: ").append(row.referenceType == null ? "—" : row.referenceType)
-                            .append(" / ").append(row.referenceId == null ? "—" : row.referenceId).append('\n')
-                            .append("مدين: ").append(row.debit).append(" | دائن: ")
-                            .append(row.credit).append(' ').append(MoneyCurrency.displayName(account.currencyCode)).append("\n\n");
+                    labels.add((row.date == null ? "—" : row.date) + " — "
+                            + (row.description == null ? "حركة محاسبية" : row.description)
+                            + "\\nمدين: " + row.debit + " | دائن: " + row.credit
+                            + " " + MoneyCurrency.displayName(account.currencyCode)
+                            + "\\nالمصدر: " + (row.referenceType == null ? "—" : row.referenceType)
+                            + " / " + (row.referenceId == null ? "—" : row.referenceId));
                 }
                 long net = debit - credit;
-                text.append("الإجمالي — مدين: ").append(debit)
-                        .append(" | دائن: ").append(credit)
-                        .append(" | الصافي: ").append(Math.abs(net))
-                        .append(net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن");
-                String result = rows.isEmpty() ? "لا توجد قيود مرحلة لهذا الحساب." : text.toString();
+                String summary = "الحساب: " + account.accountName + "\\n"
+                        + "العملة: " + MoneyCurrency.displayName(account.currencyCode)
+                        + "\\nالإجمالي — مدين: " + debit + " | دائن: " + credit
+                        + " | الصافي: " + Math.abs(net)
+                        + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن");
                 runOnUiThread(() -> new AlertDialog.Builder(this)
-                        .setTitle("حركة الحساب")
-                        .setMessage(result)
+                        .setTitle("حركة الحساب — اختر الحركة لفتح مصدرها")
+                        .setMessage(summary)
+                        .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                            AccountLedgerRow selected = rows.get(which);
+                            if (selected.referenceType == null || selected.referenceId == null
+                                    || selected.referenceId.trim().isEmpty()) {
+                                Toast.makeText(this, "لا يوجد مرجع مستند لهذه الحركة",
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            startActivity(new Intent(this, SourceDocumentActivity.class)
+                                    .putExtra("sourceType", selected.referenceType)
+                                    .putExtra("sourceId", selected.referenceId));
+                        })
                         .setPositiveButton("إغلاق", null)
                         .show());
             } catch (RuntimeException exception) {

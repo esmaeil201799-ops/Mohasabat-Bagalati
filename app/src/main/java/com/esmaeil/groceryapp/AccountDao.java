@@ -58,6 +58,13 @@ public interface AccountDao {
     @Query("SELECT * FROM journal_entries WHERE entryId = :entryId LIMIT 1")
     JournalEntry getJournalEntry(String entryId);
 
+    @Query("SELECT * FROM journal_entries WHERE referenceType = :referenceType "
+            + "AND referenceId = :referenceId AND isPosted = 1 ORDER BY date DESC LIMIT 1")
+    JournalEntry getPostedJournalEntryByReference(String referenceType, String referenceId);
+
+    @Query("SELECT * FROM journal_lines WHERE entryId = :entryId ORDER BY lineId")
+    List<JournalLine> getJournalLines(String entryId);
+
     @Query("SELECT COUNT(*) FROM journal_entries WHERE isPosted = 0")
     int countUnpostedJournalEntries();
 

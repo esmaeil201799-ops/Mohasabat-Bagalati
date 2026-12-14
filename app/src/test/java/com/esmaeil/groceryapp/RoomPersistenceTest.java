@@ -109,6 +109,31 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void postedJournalSourceReferenceCanBeResolvedToItsLines() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            String debit = AccountingAccounts.account(database, "source-link-debit",
+                    "حساب مصدر مدين", "ASSET", MoneyCurrency.YER);
+            String credit = AccountingAccounts.account(database, "source-link-credit",
+                    "حساب مصدر دائن", "INCOME", MoneyCurrency.YER);
+            database.runInTransaction(() -> {
+                JournalEntry entry = AccountingAccounts.newEntry(database,
+                        "قيد مصدر اختباري", "SOURCE_TEST", "source-doc-77", 77);
+                AccountingEngine.postLines(database, entry, Arrays.asList(
+                        AccountingAccounts.line(entry.entryId, debit, null, 77, 0),
+                        AccountingAccounts.line(entry.entryId, credit, null, 0, 77)));
+            });
+            JournalEntry found = database.accountDao()
+                    .getPostedJournalEntryByReference("SOURCE_TEST", "source-doc-77");
+            assertNotNull(found);
+            assertEquals(2, database.accountDao().getJournalLines(found.entryId).size());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void closedAccountingDayBlocksLaterJournalPostingAndIsAudited() {
         AppDatabase database = openDatabase();
         try {
