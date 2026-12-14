@@ -88,6 +88,20 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void belowCostSaleApprovalIsRestrictedToOwnerAndManager() {
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_OWNER,
+                SessionManager.Permission.APPROVE_BELOW_COST_SALE));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_MANAGER,
+                SessionManager.Permission.APPROVE_BELOW_COST_SALE));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,
+                SessionManager.Permission.APPROVE_BELOW_COST_SALE));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_SALES,
+                SessionManager.Permission.APPROVE_BELOW_COST_SALE));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT,
+                SessionManager.Permission.APPROVE_BELOW_COST_SALE));
+    }
+
+    @Test
     public void periodCloseRejectsPendingSaleDraftsWithoutWritingClosure() {
         AppDatabase database = openDatabase();
         try {
