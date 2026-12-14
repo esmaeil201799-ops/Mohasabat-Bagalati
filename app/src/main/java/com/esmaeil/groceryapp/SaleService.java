@@ -74,6 +74,7 @@ public final class SaleService {
             Map<String, Long> requestedByItem = new HashMap<>();
             long total = 0;
             long cost = 0;
+            boolean requiresBelowCostApproval = false;
             for (SaleLine line : requestedLines) {
                 if (line == null || line.itemId == null || line.itemId.trim().isEmpty()
                         || line.quantityScaled <= 0) {
@@ -92,6 +93,9 @@ public final class SaleService {
                     throw new IllegalStateException(
                             "السعر غير صالح أو الكمية المتاحة غير كافية للصنف " + item.itemName);
                 }
+                if (item.sellingPrice <= item.purchasePriceAverage) {
+                    requiresBelowCostApproval = true;
+                }
                 items.add(item);
                 conversionFactors.add(factorScaled);
                 baseQuantities.add(baseQuantityScaled);
@@ -103,6 +107,10 @@ public final class SaleService {
                         QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantityScaled));
                 cost = FinancialMath.add(cost, InventoryEngine.valueAtAverageCostScaled(
                         baseQuantityScaled, item.purchasePriceAverage));
+            }
+
+            if (requiresBelowCostApproval) {
+                SessionManager.require(database, SessionManager.Permission.APPROVE_BELOW_COST_SALE);
             }
 
             for (Map.Entry<String, Long> requested : requestedByItem.entrySet()) {
