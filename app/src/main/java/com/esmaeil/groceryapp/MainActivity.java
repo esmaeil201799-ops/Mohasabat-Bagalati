@@ -965,7 +965,8 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle(item.itemName)
                 .setItems(new String[]{"تعديل البيانات", "إدارة وحدات الصنف",
-                        "إدارة الباركودات", "تسجيل رصيد افتتاحي", "إلغاء تنشيط"},
+                        "إدارة الباركودات", "تسجيل رصيد افتتاحي",
+                        "تسوية الجرد الفعلي", "إلغاء تنشيط"},
                         (dialog, which) -> {
                             if (which == 0) {
                                 showItemEditor(item);
@@ -975,6 +976,8 @@ public class MainActivity extends AppCompatActivity {
                                 showItemBarcodes(item);
                             } else if (which == 3) {
                                 showOpeningStockDialog(item);
+                            } else if (which == 4) {
+                                showStockAdjustmentDialog(item);
                             } else {
                                 new AlertDialog.Builder(this)
                                         .setMessage("سيُخفى الصنف دون حذف سجلاته أو فواتيره.")
@@ -1004,6 +1007,76 @@ public class MainActivity extends AppCompatActivity {
                         })
                 .setNegativeButton("إغلاق", null)
                 .show();
+    }
+
+    private void showStockAdjustmentDialog(InventoryItem item) {
+        LinearLayout form = createForm();
+        TextView instructions = new TextView(this);
+        instructions.setText("الخطوات: 1) أعد العد الفعلي. 2) أدخل الكمية بالوحدة الأساسية. "
+                + "3) اكتب سبب الفرق. 4) راجع ثم أكد. ستُسجل حركة مخزون وقيد مرحّل متوازن "
+                + "وسجل تدقيق بعملة الصنف.");
+        form.addView(instructions);
+        EditText physical = addField(form, "الكمية الفعلية (تقبل الكسور)",
+                QuantityMath.fromScaled(item.quantityScaled).stripTrailingZeros().toPlainString(), false);
+        EditText cost = addField(form, "تكلفة الوحدة عند عدم وجود متوسط تكلفة",
+                String.valueOf(item.purchasePriceAverage), false);
+        EditText reason = addField(form, "سبب التسوية", "", false);
+        new AlertDialog.Builder(this).setTitle("تسوية الجرد الفعلي — " + item.itemName)
+                .setMessage("الرصيد المسجل: "
+                        + QuantityMath.fromScaled(item.quantityScaled).stripTrailingZeros().toPlainString()
+                        + "\\nالعملة: " + item.currencyCode
+                        + "\\nلن يُعدل الرصيد مباشرة؛ ستُرحّل تسوية محاسبية ذرية.")
+                .setView(form).setNegativeButton("إلغاء", null)
+                .setPositiveButton("مراجعة وتأكيد", (dialog, which) -> {
+                    final long target;
+                    final long unitCost;
+                    try {
+                        target = QuantityMath.toScaled(parsePositiveOrZeroQuantity(
+                                physical.getText().toString()));
+                        unitCost = Long.parseLong(cost.getText().toString().trim());
+                    } catch (RuntimeException exception) {
+                        showMessage("تحقق من الكمية والتكلفة المدخلتين");
+                        return;
+                    }
+                    String note = reason.getText().toString().trim();
+                    if (note.isEmpty()) {
+                        showMessage("سبب التسوية إلزامي");
+                        return;
+                    }
+                    new AlertDialog.Builder(this).setTitle("تأكيد تسوية الجرد")
+                            .setMessage("الرصيد الحالي: " + QuantityMath.fromScaled(item.quantityScaled)
+                                    + "\\nالرصيد الفعلي: " + QuantityMath.fromScaled(target)
+                                    + "\\nالعملة: " + item.currencyCode
+                                    + "\\nالتصحيح اللاحق يكون بحركة عكسية موثقة، لا بالحذف.")
+                            .setNegativeButton("مراجعة لاحقاً", null)
+                            .setPositiveButton("اعتماد القيد والتسوية", (confirm, selected) ->
+                                    databaseExecutor.execute(() -> {
+                                        try {
+                                            new StockAdjustmentService(database)
+                                                    .adjustToPhysicalCount(item.itemId, target,
+                                                            unitCost, note, UUID.randomUUID().toString());
+                                            runOnUiThread(() -> {
+                                                showMessage("تم ترحيل تسوية الجرد وتسجيل أثرها");
+                                                showInventoryManagement();
+                                                refreshDashboard();
+                                            });
+                                        } catch (RuntimeException exception) {
+                                            showDatabaseError("تعذر ترحيل تسوية الجرد", exception);
+                                        }
+                                    })).show();
+                }).show();
+    }
+
+    private static java.math.BigDecimal parsePositiveOrZeroQuantity(String raw) {
+        try {
+            java.math.BigDecimal value = new java.math.BigDecimal(raw.trim());
+            if (value.signum() < 0 || value.scale() > 6) {
+                throw new IllegalArgumentException();
+            }
+            return value;
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("الكمية يجب أن تكون صفراً أو أكثر وبحد أقصى ست منازل عشرية");
+        }
     }
 
     private void showItemBarcodes(InventoryItem item) {

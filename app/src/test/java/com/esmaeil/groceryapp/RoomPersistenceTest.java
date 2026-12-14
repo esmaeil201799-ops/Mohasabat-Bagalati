@@ -262,6 +262,43 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void stockAdjustmentPostsBalancedJournalAndPersistsFractionalPhysicalCount() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            InventoryItem item = new InventoryItem();
+            item.itemId = "stock-adjustment-fractional";
+            item.itemName = "صنف تسوية";
+            item.barcode = "stock-adjustment-barcode";
+            item.quantity = 10;
+            item.quantityScaled = 10_000_000L;
+            item.purchasePriceAverage = 100;
+            item.sellingPrice = 150;
+            item.currencyCode = MoneyCurrency.YER;
+            database.inventoryDao().insertItem(item);
+
+            new StockAdjustmentService(database).adjustToPhysicalCount(item.itemId,
+                    8_500_000L, 100, "جرد فعلي اختباري", "stock-adjustment-test-key");
+
+            InventoryItem adjusted = database.inventoryDao().getItem(item.itemId);
+            assertEquals(8_500_000L, adjusted.quantityScaled);
+            StockMovement movement = database.inventoryDao().getMovementByReference(
+                    "stock-adjustment-test-key", "STOCK_ADJUSTMENT");
+            assertNotNull(movement);
+            assertEquals(-1_500_000L, movement.quantityChangeScaled);
+            JournalEntry posted = database.accountDao().getPostedJournalEntryByReference(
+                    "STOCK_ADJUSTMENT", "stock-adjustment-test-key");
+            assertNotNull(posted);
+            assertEquals(2, database.accountDao().getJournalLines(posted.entryId).size());
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+            assertEquals(1, database.erpDao().countAuditEventsForEntity(
+                    "STOCK_MOVEMENT", movement.movementId));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void inventoryAndPartnersSurviveDatabaseCloseAndReopen() {
         AppDatabase database = openDatabase();
         try {
