@@ -59,6 +59,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView cashCollections;
     private TextView todaySales;
     private TextView stockAlerts;
+    private TextView accountingCloseStatus;
     private TextView saleCartSummary;
     private EditText partnerPhoneField;
     private EditText activeBarcodeField;
@@ -91,6 +92,8 @@ public class MainActivity extends AppCompatActivity {
         todaySales = findViewById(R.id.tvTodaySales);
         stockAlerts = findViewById(R.id.tvStockAlerts);
         stockAlerts.setOnClickListener(view -> showLowStockItems());
+        accountingCloseStatus = findViewById(R.id.tvAccountingCloseStatus);
+        accountingCloseStatus.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
 
         importFileLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -830,6 +833,15 @@ public class MainActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 List<InventoryItem> lowStock = database.inventoryDao().getLowStockItems();
+                String closeSchedule = database.erpDao().getSetting(
+                        AccountingPeriodScheduler.SETTING_KEY);
+                String closeResult = database.erpDao().getSetting(
+                        AccountingPeriodScheduler.LAST_RESULT_KEY);
+                String closeStatus = closeSchedule == null
+                        ? "الإقفال التلقائي غير مفعّل — اضغط لضبطه"
+                        : "الجدولة: " + ("DAILY".equals(closeSchedule.split("\\|", -1)[0])
+                                ? "يومي" : "شهري") + " — "
+                                + AccountingPeriodScheduler.formatLastResult(closeResult);
                 boolean financialAccess = false;
                 long salesYer = 0;
                 long salesSar = 0;
@@ -868,6 +880,7 @@ public class MainActivity extends AppCompatActivity {
                                 ? "المخزون: لا توجد أصناف قاربت النفاد"
                                 : "تنبيه مخزون: " + lowStock.size()
                                 + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
+                        accountingCloseStatus.setText(closeStatus);
                     }
                 });
             } catch (RuntimeException exception) {

@@ -12,6 +12,16 @@
         android:layoutDirection="rtl"
         android:padding="16dp">
         <TextView
+            android:id="@+id/tvAccountingCloseStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حالة الإقفال التلقائي: جارٍ التحقق"
+            android:textColor="#174B3D"
+            android:textStyle="bold"
+            android:background="#E3F0E9"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp" />
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="محاسبة بقالتي"
