@@ -58,6 +58,11 @@ public interface ErpDao {
             + "AND status = 'POSTED' AND total > paid + returnedAmount")
     int countOpenPostedPartnerInvoices(String partnerId);
 
+    /** Posted customer credit invoices still carrying an unpaid receivable. */
+    @Query("SELECT COUNT(*) FROM invoices WHERE status = 'POSTED' "
+            + "AND type = 'SALE_CREDIT' AND total > paid + returnedAmount")
+    int countOutstandingPostedCreditSales();
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertCashBox(CashBox cashBox);
 

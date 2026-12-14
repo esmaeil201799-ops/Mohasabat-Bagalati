@@ -109,6 +109,61 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void periodCloseRejectsOutstandingPostedCreditInvoicesWithoutWritingClosure() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner customer = new BusinessPartner();
+            customer.partnerId = "period-close-credit-customer";
+            customer.name = "عميل آجل لاختبار الإقفال";
+            customer.type = BusinessPartner.TYPE_CUSTOMER;
+            database.erpDao().insertPartner(customer);
+
+            String debit = AccountingAccounts.account(database, "period-credit-test-debit",
+                    "حساب اختبار مدين", "ASSET", MoneyCurrency.YER);
+            String credit = AccountingAccounts.account(database, "period-credit-test-credit",
+                    "حساب اختبار دائن", "INCOME", MoneyCurrency.YER);
+            JournalEntry entry = AccountingAccounts.newEntry(database,
+                    "قيد فاتورة آجل لاختبار الإقفال", "SALE_CREDIT",
+                    "period-close-credit-invoice", 500);
+            database.runInTransaction(() -> AccountingEngine.postLines(database, entry,
+                    Arrays.asList(
+                            AccountingAccounts.line(entry.entryId, debit, customer.partnerId, 500, 0),
+                            AccountingAccounts.line(entry.entryId, credit, null, 0, 500))));
+
+            Invoice invoice = new Invoice();
+            invoice.invoiceId = "period-close-credit-invoice";
+            invoice.idempotencyKey = "period-close-credit-invoice-key";
+            invoice.requestFingerprint = "period-close-credit-invoice-fingerprint";
+            invoice.type = "SALE_CREDIT";
+            invoice.partnerId = customer.partnerId;
+            invoice.journalEntryId = entry.entryId;
+            invoice.issuedAt = System.currentTimeMillis();
+            invoice.currencyCode = MoneyCurrency.YER;
+            invoice.subtotal = 500;
+            invoice.total = 500;
+            invoice.paid = 100;
+            invoice.paymentStatus = "PARTIAL";
+            invoice.status = "POSTED";
+            database.erpDao().insertInvoice(invoice);
+
+            assertEquals(1, database.erpDao().countOutstandingPostedCreditSales());
+            boolean rejected = false;
+            try {
+                new PeriodCloseService(database).closeMonth("2025-01");
+            } catch (IllegalStateException expected) {
+                rejected = expected.getMessage().contains("فاتورة بيع آجلة مرحلة غير مسددة");
+            }
+            assertTrue(rejected);
+            assertNull(database.erpDao().getSetting("accounting_period_closed:2025-01"));
+            assertEquals(0, database.erpDao().countAuditEventsForEntity(
+                    "ACCOUNTING_PERIOD", "2025-01"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void postedJournalSourceReferenceCanBeResolvedToItsLines() {
         AppDatabase database = openDatabase();
         try {

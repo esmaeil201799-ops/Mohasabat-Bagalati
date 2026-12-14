@@ -58,6 +58,9 @@ public final class PeriodCloseService {
     private void closePeriod(String prefix, String period, String entityType, String actorId) {
         database.runInTransaction(() -> {
             if (database.erpDao().getSetting(prefix + period) != null) return;
+            int outstandingCreditSales = database.erpDao().countOutstandingPostedCreditSales();
+            if (outstandingCreditSales > 0) throw new IllegalStateException("تعذر الإقفال: توجد "
+                    + outstandingCreditSales + " فاتورة بيع آجلة مرحلة غير مسددة؛ حصّل الرصيد أو عالج المرتجع المرتبط أولاً");
             int drafts = database.erpDao().countPendingSaleDrafts();
             if (drafts > 0) throw new IllegalStateException("تعذر الإقفال: توجد " + drafts
                     + " فاتورة بيع معلقة؛ أكملها أو أغلق المسودة أولاً");
