@@ -731,8 +731,55 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void submitSale(long amountPaid, String customerName, boolean payFullAmount) {
+        submitSale(amountPaid, customerName, payFullAmount, false);
+    }
+
+    private void submitSale(long amountPaid, String customerName, boolean payFullAmount,
+                            boolean belowCostConfirmed) {
         List<SaleService.SaleLine> lines = currentSaleLines();
         if (lines == null) {
+            return;
+        }
+        if (!belowCostConfirmed) {
+            databaseExecutor.execute(() -> {
+                StringBuilder warnings = new StringBuilder();
+                boolean needsApproval = false;
+                for (SaleService.SaleLine line : lines) {
+                    InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                    if (item != null && item.sellingPrice <= item.purchasePriceAverage) {
+                        needsApproval = true;
+                        long difference = item.purchasePriceAverage - item.sellingPrice;
+                        warnings.append("• ").append(item.itemName)
+                                .append(": سعر الشراء ").append(item.purchasePriceAverage)
+                                .append(" ").append(item.currencyCode)
+                                .append("، سعر البيع ").append(item.sellingPrice)
+                                .append("، الفرق ").append(difference)
+                                .append(difference == 0 ? " (دون ربح)" : " (خسارة للوحدة)")
+                                .append("\\n");
+                    }
+                }
+                AppUser actor = SessionManager.currentUser(database);
+                boolean authorized = actor != null && SessionManager.isAllowed(
+                        actor.role, SessionManager.Permission.APPROVE_BELOW_COST_SALE);
+                boolean finalNeedsApproval = needsApproval;
+                String warningText = warnings.toString();
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    if (!finalNeedsApproval) {
+                        submitSale(amountPaid, customerName, payFullAmount, true);
+                    } else if (!authorized) {
+                        showMessage("توجد أصناف بسعر بيع أقل من أو يساوي سعر الشراء. يلزم اعتماد المالك أو المدير؛ لم يُرحّل البيع.");
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setTitle("تحذير سعر البيع")
+                                .setMessage(warningText + "\\nلا يُعتمد البيع إلا بتأكيد المالك/المدير. سينعكس الفرق في ربح الفاتورة.")
+                                .setNegativeButton("مراجعة الأسعار", null)
+                                .setPositiveButton("تأكيد البيع رغم التحذير", (dialog, which) ->
+                                        submitSale(amountPaid, customerName, payFullAmount, true))
+                                .show();
+                    }
+                });
+            });
             return;
         }
         Button cashButton = findViewById(R.id.btnExecuteSale);
