@@ -20,18 +20,18 @@ public final class StockAdjustmentService {
             throw new IllegalArgumentException("الصنف والكمية الفعلية والسبب ومفتاح العملية مطلوبة");
         }
         database.runInTransaction(() -> {
+            InventoryItem item = database.inventoryDao().getItem(itemId);
+            if (item == null || !item.isActive) {
+                throw new IllegalArgumentException("الصنف غير موجود أو غير نشط");
+            }
             StockMovement previous = database.inventoryDao().getMovementByReference(
                     idempotencyKey, "STOCK_ADJUSTMENT");
             if (previous != null) {
                 if (!itemId.equals(previous.itemId)
-                        || previous.quantityChangeScaled != physicalQuantityScaled) {
+                        || item.quantityScaled != physicalQuantityScaled) {
                     throw new IllegalStateException("مفتاح التسوية مستخدم لعملية مختلفة");
                 }
                 return;
-            }
-            InventoryItem item = database.inventoryDao().getItem(itemId);
-            if (item == null || !item.isActive) {
-                throw new IllegalArgumentException("الصنف غير موجود أو غير نشط");
             }
             String currency = MoneyCurrency.requireSupported(item.currencyCode);
             long difference = Math.subtractExact(physicalQuantityScaled, item.quantityScaled);
