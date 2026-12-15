@@ -2147,3 +2147,25 @@ C4 `66ef6291fb22ec820e4f5c8a0fc0c86e46d7eee9`: Run 753 (push, ID 49636206689) = 
 - CI الناجح لا يثبت اكتمال الوظائف أو المراحل الثلاث. لا تتوفر بيئة checkout واختبار Android تكاملي آمنة؛ لم تُنفذ المراحل، ولم تُشغّل اختبارات محلية أو Android تكاملية، ولم يُبنَ APK محلي، ولم تُضف تغييرات مصدر أو واجهات غير مختبرة.
 - main دون تعديل عند `7667baeda98d91cc3805c29d8a04cc2337db7d65`؛ وGitHub يعرض `protected=false` تقنياً لكل من main والفرع. لم تُعدّل ملفات المصدر أو Room أو `MIGRATION_10_11` أو الترحيلات السابقة ومخططاتها؛ لا حذف جداول/بيانات ولا تعديل أرصدة يدوياً ولا `fallbackToDestructiveMigration()`. فصل YER/SAR واحتساب الأرصدة من القيود المرحلة فقط (`isPosted=1`) ملزمان. تبقى جميع متطلبات المراحل الثلاث كما فُصّلت في C1 دون إسقاط.
 - هذا تحديث توثيقي فقط؛ الملف الوحيد المقصود تعديله في C2 هو `docs/DAILY_ACCOUNTING_ISSUES.md`.
+
+
+
+## 2026-12-16 — C3 بعد C2
+
+- أُنشئ C3 مباشرة بعد C2 `da300c4e6fad0763f21b2ac5abefe47bbc7fdc20`؛ وC2 بعد C1 `9fce0530b5e010eeb75a6a6a5a42e3da81ff015a`؛ وC1 بعد C4 السابق `cd605268c9270faaac0f985906dd6ea2f15f06ba`. يُفحص أب C3 وقائمة ملفاته بعد الإنشاء.
+- لقطة Actions الفعلية عند إعداد C3:
+- Run 855 (push, 41c1663b9fbb): completed/failure.
+- Run 856 (pull_request, 41c1663b9fbb): completed/success.
+- Run 857 (push, 46401259df60): completed/success.
+- Run 858 (pull_request, 46401259df60): completed/success.
+- Run 859 (push, 62e4ce5b4a7a): completed/success.
+- Run 860 (pull_request, 62e4ce5b4a7a): completed/success.
+- Run 861 (push, cd605268c927): completed/success.
+- Run 862 (pull_request, cd605268c927): completed/success.
+- Run 863 (push, 9fce0530b5e0): in_progress.
+- Run 864 (pull_request, 9fce0530b5e0): in_progress.
+- Run 865 (push, da300c4e6fad): in_progress.
+- النتائج النهائية التاريخية: Runs 847–854 SUCCESS؛ Run 855 FAILURE في Build debug APK (السبب الأدق غير مثبت)؛ Runs 856–862 SUCCESS؛ Run 840 FAILURE؛ Runs 845–846 SUCCESS. التشغيلات 799–810 و812–824 و827–829 SUCCESS باستثناء 811 (50/79 اختباراً بنمط IOException) و825 (HTTP 429 من Maven Central) FAILURE؛ 767–798 SUCCESS عدا 783 و785؛ 761–766 و755–758 SUCCESS؛ 759–760 FAILURE لأسباب شبكية؛ والمجموعات التاريخية الأقدم تبقى وفق آخر نتيجة نهائية مثبتة.
+- CI الناجح لا يثبت اكتمال الوظائف أو المراحل الثلاث. لا توجد بيئة checkout واختبار Android تكاملي آمنة؛ لم تُنفذ المراحل، ولم تُشغّل اختبارات محلية أو Android تكاملية، ولم يُبنَ APK محلي، ولم تُضف تغييرات مصدر أو واجهات غير مختبرة.
+- main لم يتغير؛ GitHub يعرض `protected=false` تقنياً لكل من main وfeature/room-accounting-core. لم تُعدّل ملفات المصدر أو Room أو `MIGRATION_10_11` أو الترحيلات السابقة ومخططاتها؛ لا حذف جداول أو بيانات ولا تعديل أرصدة يدوياً ولا `fallbackToDestructiveMigration()`. فصل YER/SAR واحتساب الأرصدة من القيود المرحلة فقط (`isPosted=1`) شرطان ثابتان. جميع متطلبات الدمج المرحلي الثلاثة محفوظة دون إسقاط كما في C1.
+- هذا تحديث توثيقي فقط؛ الملف الوحيد المقصود تعديله في C3 هو `docs/DAILY_ACCOUNTING_ISSUES.md`.
