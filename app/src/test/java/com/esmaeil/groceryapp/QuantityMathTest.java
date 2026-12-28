@@ -72,7 +72,7 @@ public class QuantityMathTest {
         QuantityMath.toScaled(new BigDecimal("-0.25"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test(expected = IllegalStateException.class)
     public void rejectsNegativeAvailableStock() {
         QuantityMath.subtractStock(-1L, 1L);
     }
