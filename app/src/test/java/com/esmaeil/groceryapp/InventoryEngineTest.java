@@ -50,4 +50,24 @@ public class InventoryEngineTest {
     public void rejectsScaledInventoryValueOverflow() {
         InventoryEngine.valueAtAverageCostScaled(Long.MAX_VALUE, Long.MAX_VALUE);
     }
+    @Test(expected = IllegalArgumentException.class)
+    public void scaledAverageRejectsNegativeCurrentStock() {
+        InventoryEngine.calculateNewWeightedAverageScaled(-1L, 100L, 1_000_000L, 100L, 0L);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void scaledAverageRejectsZeroPurchaseQuantity() {
+        InventoryEngine.calculateNewWeightedAverageScaled(1_000_000L, 100L, 0L, 100L, 0L);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void scaledAverageRejectsNegativePurchaseQuantity() {
+        InventoryEngine.calculateNewWeightedAverageScaled(1_000_000L, 100L, -1L, 100L, 0L);
+    }
+
+    @Test
+    public void scaledAverageAcceptsFractionalPurchaseAndExistingStock() {
+        assertEquals(125L, InventoryEngine.calculateNewWeightedAverageScaled(
+                500_000L, 100L, 500_000L, 150L, 0L));
+    }
 }

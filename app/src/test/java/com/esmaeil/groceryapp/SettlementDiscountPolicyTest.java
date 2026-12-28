@@ -22,4 +22,10 @@ public class SettlementDiscountPolicyTest {
         assertEquals(230584300921369395L,
                 SettlementDiscountPolicy.calculate(Long.MAX_VALUE));
     }
+    @Test public void discountRoundsDownAtSmallBalanceBoundaries() {
+        assertEquals(0L, SettlementDiscountPolicy.calculate(39L));
+        assertEquals(1L, SettlementDiscountPolicy.calculate(40L));
+        assertEquals(24L, SettlementDiscountPolicy.calculate(999L));
+        assertEquals(25L, SettlementDiscountPolicy.calculate(1000L));
+    }
 }

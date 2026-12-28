@@ -2462,4 +2462,42 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void settlementDiscountIsExcludedFromPartialCustomerReceiptsAndSupplierPayments() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    500, MoneyCurrency.YER, "discount-exclusion-opening-cash");
+            insertInventoryItem(database, "discount-exclusion-item", 3, 40, 100);
+            PaymentService service = new PaymentService(database);
+            service.setSettlementDiscountEnabled(true);
+
+            Invoice customerSale = new SaleService(database).postSale(
+                    "discount-exclusion-item", 1, true, "عميل دفعة جزئية",
+                    "discount-exclusion-customer-sale");
+            Payment partialReceipt = service.postCustomerReceipt(
+                    customerSale.invoiceId, 25, "discount-exclusion-partial-receipt");
+            assertEquals(0L, partialReceipt.discount);
+            assertEquals(25L, database.erpDao().getInvoice(customerSale.invoiceId).paid);
+            assertEquals(0L, service.previewCustomerSettlementDiscount(
+                    customerSale.invoiceId, 73L));
+
+            BusinessPartner supplier = createPartner(database,
+                    "discount-exclusion-supplier", BusinessPartner.TYPE_SUPPLIER);
+            Invoice purchase = new PurchaseService(database).postPurchase(
+                    supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(
+                            "discount-exclusion-item", 1, 100)),
+                    0, 0, MoneyCurrency.YER, "discount-exclusion-purchase");
+            assertEquals(0L, service.previewCustomerSettlementDiscount(purchase.invoiceId, 98L));
+            Payment supplierPayment = service.postSupplierPayment(
+                    purchase.invoiceId, 100L, "discount-exclusion-supplier-payment");
+            assertEquals(0L, supplierPayment.discount);
+            assertEquals(100L, database.erpDao().getInvoice(purchase.invoiceId).paid);
+            assertBalancedJournal(database, supplierPayment.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
 }

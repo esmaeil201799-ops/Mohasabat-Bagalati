@@ -67,4 +67,28 @@ public class QuantityMathTest {
             // Exact arithmetic must reject overflow.
         }
     }
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNegativeEnteredQuantity() {
+        QuantityMath.toScaled(new BigDecimal("-0.25"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNegativeAvailableStock() {
+        QuantityMath.subtractStock(-1L, 1L);
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void rejectsZeroRequestedStock() {
+        QuantityMath.subtractStock(1_000_000L, 0L);
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void rejectsNegativeRequestedStock() {
+        QuantityMath.subtractStock(1_000_000L, -1L);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsNegativeUnitConversionFactor() {
+        QuantityMath.convertToBase(1_000_000L, -1L);
+    }
 }
