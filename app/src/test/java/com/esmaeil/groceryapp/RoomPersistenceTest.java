@@ -2294,4 +2294,172 @@ public class RoomPersistenceTest {
             database.close();
         }
     }
+
+    @Test
+    public void convertedFractionalSaleThroughAdditionalBarcodeConsumesExactStockAndKeepsSnapshot() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{"stock-base-piece", "حبة"});
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "INSERT INTO units (unitId, unitName) VALUES (?, ?)",
+                    new Object[]{"stock-carton", "كرتون"});
+
+            InventoryItem item = new InventoryItem();
+            item.itemId = "stock-converted-fractional-item";
+            item.itemName = "صنف مخزون كسري";
+            item.barcode = "STOCK-PRIMARY";
+            item.baseUnitId = "stock-base-piece";
+            item.quantity = 3;
+            item.quantityScaled = 3_500_000L;
+            item.purchasePriceAverage = 20;
+            item.sellingPrice = 100;
+            item.currencyCode = MoneyCurrency.YER;
+            database.inventoryDao().insertItem(item);
+
+            ItemBarcode extraBarcode = new ItemBarcode();
+            extraBarcode.barcodeId = "stock-extra-barcode-id";
+            extraBarcode.itemId = item.itemId;
+            extraBarcode.barcode = "STOCK-EXTRA";
+            extraBarcode.createdAt = System.currentTimeMillis();
+            database.inventoryDao().insertBarcode(extraBarcode);
+            assertEquals(item.itemId,
+                    database.inventoryDao().getItemByBarcode("STOCK-EXTRA").itemId);
+
+            UnitConversion conversion = new UnitConversion();
+            conversion.conversionId = "stock-carton-conversion";
+            conversion.itemId = item.itemId;
+            conversion.unitId = "stock-carton";
+            conversion.baseUnitsPerUnit = 10;
+            conversion.baseUnitsPerUnitScaled = 10_000_000L;
+            database.erpDao().insertUnitConversion(conversion);
+
+            boolean excessRejected = false;
+            try {
+                new SaleService(database).postSaleFullyPaid(Collections.singletonList(
+                        new SaleService.SaleLine(item.itemId,
+                                new java.math.BigDecimal("0.350001"), "stock-carton")),
+                        MoneyCurrency.YER, "stock-excess-before-exact");
+            } catch (IllegalStateException expected) {
+                excessRejected = true;
+            }
+            assertTrue(excessRejected);
+            assertEquals(3_500_000L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+            assertEquals(0, countRows(database, "invoices"));
+            assertEquals(0, countRows(database, "stock_movements"));
+            assertEquals(0, countRows(database, "journal_entries"));
+
+            boolean zeroRejected = false;
+            try {
+                new SaleService.SaleLine(item.itemId,
+                        new java.math.BigDecimal("0"), "stock-base-piece");
+            } catch (IllegalArgumentException expected) {
+                zeroRejected = true;
+            }
+            assertTrue(zeroRejected);
+            boolean negativeRejected = false;
+            try {
+                new SaleService.SaleLine(item.itemId,
+                        new java.math.BigDecimal("-0.1"), "stock-base-piece");
+            } catch (IllegalArgumentException expected) {
+                negativeRejected = true;
+            }
+            assertTrue(negativeRejected);
+
+            Invoice sale = new SaleService(database).postSaleFullyPaid(Arrays.asList(
+                    new SaleService.SaleLine(item.itemId,
+                            new java.math.BigDecimal("0.25"), "stock-carton"),
+                    new SaleService.SaleLine(item.itemId,
+                            new java.math.BigDecimal("1"), "stock-base-piece")),
+                    MoneyCurrency.YER, "stock-exact-available");
+            List<InvoiceLine> soldLines = database.erpDao().getInvoiceLines(sale.invoiceId);
+            assertEquals(2, soldLines.size());
+            assertEquals(10_000_000L, soldLines.get(0).conversionFactorScaled);
+            assertEquals(2_500_000L, soldLines.get(0).baseQuantityScaled);
+            assertEquals(1_000_000L, soldLines.get(1).baseQuantityScaled);
+            assertEquals(0L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+            assertBalancedJournal(database, sale.journalEntryId);
+
+            UnitConversion changed = database.inventoryDao().getUnitConversionForManagement(
+                    item.itemId, "stock-carton");
+            changed.baseUnitsPerUnit = 20;
+            changed.baseUnitsPerUnitScaled = 20_000_000L;
+            assertEquals(1, database.inventoryDao().updateUnitConversion(changed));
+            assertEquals(20_000_000L, database.inventoryDao()
+                    .getUnitConversion(item.itemId, "stock-carton").baseUnitsPerUnitScaled);
+            assertEquals(10_000_000L, database.erpDao().getInvoiceLines(sale.invoiceId)
+                    .get(0).conversionFactorScaled);
+
+            boolean soldOutRejected = false;
+            try {
+                new SaleService(database).postSaleFullyPaid(Collections.singletonList(
+                        new SaleService.SaleLine(item.itemId,
+                                new java.math.BigDecimal("0.000001"), "stock-base-piece")),
+                        MoneyCurrency.YER, "stock-sold-out-retry");
+            } catch (IllegalStateException expected) {
+                soldOutRejected = true;
+            }
+            assertTrue(soldOutRejected);
+            assertEquals(1, countRows(database, "invoices"));
+            assertEquals(0L,
+                    database.inventoryDao().getItem(item.itemId).quantityScaled);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void settlementDiscountIsNeverAppliedToPartialCustomerOrSupplierPaymentsAndRetriesOnce() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    5_000, MoneyCurrency.YER, "discount-guard-opening-cash");
+            insertInventoryItem(database, "discount-guard-customer-item", 3, 100, 1_000);
+            Invoice customerSale = new SaleService(database).postSale(
+                    "discount-guard-customer-item", 1, true, "عميل دفعة جزئية",
+                    "discount-guard-customer-sale");
+            PaymentService service = new PaymentService(database);
+            service.setSettlementDiscountEnabled(true);
+
+            Payment partialReceipt = service.postCustomerReceipt(
+                    customerSale.invoiceId, 100, "discount-guard-partial-receipt");
+            assertEquals(0L, partialReceipt.discount);
+            assertEquals(100L, partialReceipt.amount);
+            assertEquals(100L, database.erpDao().getInvoice(customerSale.invoiceId).paid);
+            Payment repeatedReceipt = service.postCustomerReceipt(
+                    customerSale.invoiceId, 100, "discount-guard-partial-receipt");
+            assertEquals(partialReceipt.paymentId, repeatedReceipt.paymentId);
+            assertEquals(1, countRows(database, "payments"));
+
+            BusinessPartner supplier = createPartner(database, "discount-guard-supplier",
+                    BusinessPartner.TYPE_SUPPLIER);
+            insertInventoryItem(database, "discount-guard-supplier-item", 0, 100, 1_000);
+            Invoice purchase = new PurchaseService(database).postPurchase(
+                    supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(
+                            "discount-guard-supplier-item", 2, 500)),
+                    0, 0, MoneyCurrency.YER, "discount-guard-supplier-purchase");
+            assertEquals(1_000L, purchase.total);
+
+            Payment supplierPayment = service.postSupplierPayment(
+                    purchase.invoiceId, 975, "discount-guard-supplier-payment");
+            assertEquals(0L, supplierPayment.discount);
+            assertEquals(975L, supplierPayment.amount);
+            assertEquals(975L, database.erpDao().getInvoice(purchase.invoiceId).paid);
+            Payment repeatedSupplierPayment = service.postSupplierPayment(
+                    purchase.invoiceId, 975, "discount-guard-supplier-payment");
+            assertEquals(supplierPayment.paymentId, repeatedSupplierPayment.paymentId);
+            assertEquals(2, countRows(database, "payments"));
+            assertBalancedJournal(database, partialReceipt.journalEntryId);
+            assertBalancedJournal(database, supplierPayment.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
 }
