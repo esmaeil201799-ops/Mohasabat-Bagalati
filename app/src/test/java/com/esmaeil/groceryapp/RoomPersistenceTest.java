@@ -2911,7 +2911,7 @@ public class RoomPersistenceTest {
 
             assertEquals("SALE_RETURN_REVERSAL", reversal.type);
             assertEquals(returned.invoiceId, reversal.originalInvoiceId);
-            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(sale.total, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertEquals(0L, database.inventoryDao()
                     .getItem("return-reversal-success-item").quantityScaled);
             assertEquals(4L, database.inventoryDao()
