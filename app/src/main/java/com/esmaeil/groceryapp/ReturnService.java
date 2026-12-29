@@ -131,6 +131,8 @@ public final class ReturnService {
                     StockMovement movement = stockMovement(item, returnedBaseScaled,
                             currency, timestamp);
                     movement.costAtTheTime = originalLine.costAtPosting;
+                    movement.averageCostBefore = item.purchasePriceAverage;
+                    movement.averageCostAfter = newAverage;
                     movements.add(movement);
                 } else if (!saleReturn) {
                     if (item.quantityScaled < returnedBaseScaled) {
@@ -153,6 +155,8 @@ public final class ReturnService {
                     StockMovement movement = stockMovement(item, -returnedBaseScaled,
                             currency, timestamp);
                     movement.movementType = "PURCHASE_RETURN";
+                    movement.averageCostBefore = item.purchasePriceAverage;
+                    movement.averageCostAfter = newAverage;
                     movements.add(movement);
                 }
             }
