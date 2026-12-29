@@ -74,6 +74,15 @@ public interface InventoryDao {
     @Insert
     void insertMovement(StockMovement movement);
 
+    @Query("SELECT * FROM stock_movements WHERE referenceId = :referenceId ORDER BY rowid DESC")
+    List<StockMovement> getMovementsByReference(String referenceId);
+
+    /** Reject reversal if any other stock movement was recorded after this return. */
+    @Query("SELECT COUNT(*) FROM stock_movements WHERE itemId = :itemId AND rowid > "
+            + "(SELECT COALESCE(MAX(rowid), 0) FROM stock_movements "
+            + "WHERE itemId = :itemId AND referenceId = :referenceId)")
+    int countLaterMovementsAfterReference(String itemId, String referenceId);
+
     @Query("SELECT * FROM inventory_items WHERE isActive = 1 ORDER BY itemName COLLATE NOCASE")
     List<InventoryItem> getAllItems();
 
