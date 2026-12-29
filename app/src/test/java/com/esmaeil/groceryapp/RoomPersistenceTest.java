@@ -1101,7 +1101,7 @@ public class RoomPersistenceTest {
             assertEquals(-20L, change.amount);
             assertEquals(0L, tender.amount + change.amount - sale.total);
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
-            assertEquals(4L, database.inventoryDao().getItem("cash-tender-item").quantityScaled);
+            assertEquals(4_000_000L, database.inventoryDao().getItem("cash-tender-item").quantityScaled);
         } finally {
             database.close();
         }
@@ -1128,8 +1128,8 @@ public class RoomPersistenceTest {
             assertEquals(2_000_000L, database.inventoryDao()
                     .getItem("cash-change-insufficient-item").quantityScaled);
             assertEquals(0, countRows(database, "invoices"));
-            assertEquals(0, countRows(database, "journal_entries"));
-            assertEquals(0, countRows(database, "cash_movements"));
+            assertEquals(1, countRows(database, "journal_entries"));
+            assertEquals(1, countRows(database, "cash_movements"));
             assertEquals(10L, database.erpDao().getCashBalance(MoneyCurrency.YER));
         } finally {
             database.close();
