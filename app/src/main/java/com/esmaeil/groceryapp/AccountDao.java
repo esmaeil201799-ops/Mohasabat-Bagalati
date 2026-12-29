@@ -55,6 +55,19 @@ public interface AccountDao {
             + "WHERE jl.accountId = :accountId AND je.isPosted = 1 ORDER BY je.date ASC, je.entryId ASC")
     List<AccountLedgerRow> getPostedAccountLedger(String accountId);
 
+    /** Posted journal lines within [startInclusive, endExclusive), ordered by UTC ISO date. */
+    @Query("SELECT je.entryId AS entryId, je.date AS date, je.description AS description, "
+            + "je.referenceType AS referenceType, je.referenceId AS referenceId, "
+            + "a.accountId AS accountId, a.accountName AS accountName, a.accountType AS accountType, "
+            + "CASE WHEN a.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END AS currencyCode, "
+            + "jl.debit AS debit, jl.credit AS credit "
+            + "FROM journal_lines jl INNER JOIN journal_entries je ON je.entryId = jl.entryId "
+            + "INNER JOIN accounts a ON a.accountId = jl.accountId "
+            + "WHERE je.isPosted = 1 AND je.date >= :startInclusive AND je.date < :endExclusive "
+            + "ORDER BY je.date ASC, je.entryId ASC, jl.lineId ASC")
+    List<PostedAccountLineRow> getPostedAccountLinesForPeriod(
+            String startInclusive, String endExclusive);
+
     @Query("SELECT * FROM journal_entries WHERE entryId = :entryId LIMIT 1")
     JournalEntry getJournalEntry(String entryId);
 
