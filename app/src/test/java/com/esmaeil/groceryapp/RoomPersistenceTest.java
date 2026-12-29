@@ -2887,4 +2887,142 @@ public class RoomPersistenceTest {
             database.close();
         }
     }
+
+    @Test
+    public void returnReversalRestoresStockCashReceivableAndPostsBalancedInverseJournal() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "return-reversal-success-item", 3, 4, 10);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "return-reversal-success-item", 3)),
+                    MoneyCurrency.YER, "return-reversal-success-sale");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 3, true)), "return-reversal-success-return");
+            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(3_000_000L,
+                    database.inventoryDao().getItem("return-reversal-success-item").quantityScaled);
+
+            Invoice reversal = new ReturnReversalService(database).reverse(
+                    returned.invoiceId, "إلغاء المرتجع بالخطأ", "return-reversal-success-key");
+
+            assertEquals("SALE_RETURN_REVERSAL", reversal.type);
+            assertEquals(returned.invoiceId, reversal.originalInvoiceId);
+            assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(0L, database.inventoryDao()
+                    .getItem("return-reversal-success-item").quantityScaled);
+            assertEquals(4L, database.inventoryDao()
+                    .getItem("return-reversal-success-item").purchasePriceAverage);
+            assertEquals(0L, database.erpDao().getInvoice(sale.invoiceId).returnedAmount);
+            assertEquals(1, countRows(database, "return_reversals"));
+            assertBalancedJournal(database, returned.journalEntryId);
+            assertBalancedJournal(database, reversal.journalEntryId);
+            JournalEntry reversalEntry = database.accountDao()
+                    .getJournalEntry(reversal.journalEntryId);
+            assertTrue(reversalEntry.isPosted);
+            assertEquals("RETURN_REVERSAL", reversalEntry.sourceType);
+            assertEquals(returned.invoiceId, reversalEntry.sourceId);
+            assertEquals(returned.invoiceId, reversalEntry.referenceNumber);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void returnReversalIsIdempotentForSameKeyAndRejectsSecondKey() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "return-reversal-idempotent-item", 2, 5, 12);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "return-reversal-idempotent-item", 2)),
+                    MoneyCurrency.YER, "return-reversal-idempotent-sale");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 2, true)), "return-reversal-idempotent-return");
+
+            ReturnReversalService service = new ReturnReversalService(database);
+            Invoice first = service.reverse(returned.invoiceId,
+                    "سبب ثابت", "return-reversal-idempotent-key");
+            Invoice retry = service.reverse(returned.invoiceId,
+                    "سبب ثابت", "return-reversal-idempotent-key");
+            assertEquals(first.invoiceId, retry.invoiceId);
+            assertEquals(1, countRows(database, "return_reversals"));
+
+            boolean differentKeyRejected = false;
+            try {
+                service.reverse(returned.invoiceId, "سبب آخر",
+                        "return-reversal-second-key");
+            } catch (IllegalStateException expected) {
+                differentKeyRejected = true;
+            }
+            assertTrue(differentKeyRejected);
+            assertEquals(1, countRows(database, "return_reversals"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void returnReversalRollsBackAllWritesWhenReversalRecordInsertFails() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "return-reversal-rollback-item", 2, 6, 15);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "return-reversal-rollback-item", 2)),
+                    MoneyCurrency.YER, "return-reversal-rollback-sale");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 2, true)), "return-reversal-rollback-return");
+
+            long stockBefore = database.inventoryDao()
+                    .getItem("return-reversal-rollback-item").quantityScaled;
+            long averageBefore = database.inventoryDao()
+                    .getItem("return-reversal-rollback-item").purchasePriceAverage;
+            long cashBefore = database.erpDao().getCashBalance(MoneyCurrency.YER);
+            long returnedAmountBefore = database.erpDao().getInvoice(sale.invoiceId).returnedAmount;
+            int invoicesBefore = countRows(database, "invoices");
+            int entriesBefore = countRows(database, "journal_entries");
+            int movementsBefore = countRows(database, "stock_movements");
+            int paymentsBefore = countRows(database, "payments");
+            int cashMovementsBefore = countRows(database, "cash_movements");
+
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "CREATE TRIGGER fail_return_reversal_insert BEFORE INSERT ON return_reversals "
+                            + "BEGIN SELECT RAISE(ABORT, 'forced reversal rollback'); END");
+
+            boolean failed = false;
+            try {
+                new ReturnReversalService(database).reverse(returned.invoiceId,
+                        "اختبار التراجع الذري", "return-reversal-rollback-key");
+            } catch (RuntimeException expected) {
+                failed = true;
+            }
+            assertTrue(failed);
+            assertEquals(stockBefore, database.inventoryDao()
+                    .getItem("return-reversal-rollback-item").quantityScaled);
+            assertEquals(averageBefore, database.inventoryDao()
+                    .getItem("return-reversal-rollback-item").purchasePriceAverage);
+            assertEquals(cashBefore, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(returnedAmountBefore,
+                    database.erpDao().getInvoice(sale.invoiceId).returnedAmount);
+            assertEquals(invoicesBefore, countRows(database, "invoices"));
+            assertEquals(entriesBefore, countRows(database, "journal_entries"));
+            assertEquals(movementsBefore, countRows(database, "stock_movements"));
+            assertEquals(paymentsBefore, countRows(database, "payments"));
+            assertEquals(cashMovementsBefore, countRows(database, "cash_movements"));
+            assertEquals(0, countRows(database, "return_reversals"));
+        } finally {
+            database.close();
+        }
+    }
+
 }
