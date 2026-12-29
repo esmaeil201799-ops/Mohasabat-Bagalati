@@ -2,6 +2,7 @@ package com.esmaeil.groceryapp;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -52,7 +53,9 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
         settings.setDatabaseEnabled(false);
         settings.setGeolocationEnabled(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setSafeBrowsingEnabled(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.setSafeBrowsingEnabled(true);
+        }
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -84,9 +87,13 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
             webView = null;
         }
         if (bridgeExecutor != null) {
-            bridgeExecutor.shutdownNow();
-        }
-        if (database != null) {
+            if (database != null) {
+                AppDatabase databaseToClose = database;
+                bridgeExecutor.execute(databaseToClose::close);
+                database = null;
+            }
+            bridgeExecutor.shutdown();
+        } else if (database != null) {
             database.close();
             database = null;
         }
