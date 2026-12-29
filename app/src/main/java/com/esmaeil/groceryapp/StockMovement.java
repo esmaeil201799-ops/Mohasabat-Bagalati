@@ -24,6 +24,8 @@ public class StockMovement {
     @ColumnInfo(defaultValue = "0")
     public long quantityChangeScaled;
     public long costAtTheTime;
+    public Long averageCostBefore;
+    public Long averageCostAfter;
     @NonNull
     @ColumnInfo(defaultValue = "'YER'")
     public String currencyCode = "YER";
