@@ -185,6 +185,9 @@ public interface ErpDao {
             + "AND issuedAt >= :start AND issuedAt < :end AND currencyCode = :currencyCode")
     long getSalesTotal(long start, long end, String currencyCode);
 
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_movements WHERE cashBoxId = :cashBoxId")
+    long getCashBoxBalance(String cashBoxId);
+
     @Query("SELECT COALESCE(SUM(m.amount), 0) FROM cash_movements m "
             + "JOIN cash_boxes b ON b.cashBoxId = m.cashBoxId "
             + "WHERE b.currencyCode = :currencyCode")

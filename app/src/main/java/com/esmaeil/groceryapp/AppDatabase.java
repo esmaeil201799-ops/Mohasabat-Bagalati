@@ -29,16 +29,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         AppSetting.class,
         WorkShift.class,
         LegacyRecord.class,
-        ItemBarcode.class
-}, version = 11, exportSchema = true)
+        ItemBarcode.class,
+        ReturnReversal.class
+}, version = 12, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 11;
+    public static final int SCHEMA_VERSION = 12;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
     public abstract ErpDao erpDao();
+    public abstract ReturnReversalDao returnReversalDao();
 
     public static AppDatabase open(Context context) {
         return open(context, DATABASE_NAME);
@@ -48,7 +50,8 @@ public abstract class AppDatabase extends RoomDatabase {
         return Room.databaseBuilder(context.getApplicationContext(),
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+                        MIGRATION_11_12)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -411,6 +414,42 @@ public abstract class AppDatabase extends RoomDatabase {
                     + "(barcodeId, itemId, barcode, isActive, createdAt) "
                     + "SELECT 'legacy-barcode-' || itemId, itemId, barcode, 1, 0 "
                     + "FROM inventory_items WHERE barcode IS NOT NULL AND TRIM(barcode) <> ''");
+        }
+    };
+
+    public static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE stock_movements ADD COLUMN averageCostBefore INTEGER");
+            database.execSQL("ALTER TABLE stock_movements ADD COLUMN averageCostAfter INTEGER");
+            database.execSQL("ALTER TABLE journal_entries ADD COLUMN sourceType TEXT");
+            database.execSQL("ALTER TABLE journal_entries ADD COLUMN sourceId TEXT");
+            database.execSQL("ALTER TABLE journal_entries ADD COLUMN referenceNumber TEXT");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_sourceType "
+                    + "ON journal_entries(sourceType)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_sourceId "
+                    + "ON journal_entries(sourceId)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_referenceNumber "
+                    + "ON journal_entries(referenceNumber)");
+            database.execSQL("CREATE TABLE IF NOT EXISTS return_reversals ("
+                    + "reversalId TEXT NOT NULL PRIMARY KEY, "
+                    + "originalReturnInvoiceId TEXT NOT NULL, "
+                    + "reversalInvoiceId TEXT NOT NULL, "
+                    + "idempotencyKey TEXT NOT NULL, "
+                    + "reason TEXT NOT NULL, actorUserId TEXT NOT NULL, createdAt INTEGER NOT NULL, "
+                    + "FOREIGN KEY(originalReturnInvoiceId) REFERENCES invoices(invoiceId) "
+                    + "ON UPDATE NO ACTION ON DELETE RESTRICT, "
+                    + "FOREIGN KEY(reversalInvoiceId) REFERENCES invoices(invoiceId) "
+                    + "ON UPDATE NO ACTION ON DELETE RESTRICT)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_return_reversals_originalReturnInvoiceId "
+                    + "ON return_reversals(originalReturnInvoiceId)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_return_reversals_reversalInvoiceId "
+                    + "ON return_reversals(reversalInvoiceId)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_return_reversals_idempotencyKey "
+                    + "ON return_reversals(idempotencyKey)");
         }
     };
 
