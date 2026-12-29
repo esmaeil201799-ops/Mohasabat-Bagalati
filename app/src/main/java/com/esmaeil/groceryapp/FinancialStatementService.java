@@ -59,6 +59,89 @@ public final class FinancialStatementService {
         return result;
     }
 
+    /**
+     * Builds reports from posted journal-line snapshots for a UTC ISO-8601 half-open period.
+     * The caller should obtain rows from AccountDao.getPostedAccountLinesForPeriod.
+     */
+    public static List<CurrencyStatements> buildForPeriod(
+            List<PostedAccountLineRow> postedLines,
+            String startInclusive, String endExclusive) {
+        requirePeriod(startInclusive, endExclusive);
+        if (postedLines == null) throw new IllegalArgumentException("حركات الفترة مطلوبة");
+        Map<String, AccountBalanceRow> totals = new LinkedHashMap<>();
+        for (PostedAccountLineRow line : postedLines) {
+            if (line == null || line.date == null || line.accountId == null
+                    || line.accountType == null || line.currencyCode == null) {
+                throw new IllegalArgumentException("سطر القيد المرحل غير مكتمل");
+            }
+            if (line.date.compareTo(startInclusive) < 0
+                    || line.date.compareTo(endExclusive) >= 0) {
+                throw new IllegalArgumentException("سطر القيد خارج الفترة المحددة");
+            }
+            String currency = MoneyCurrency.requireSupported(line.currencyCode);
+            if (line.debit < 0 || line.credit < 0) {
+                throw new IllegalArgumentException("قيمة سطر القيد لا تقبل السالب");
+            }
+            String key = currency + "|" + line.accountId;
+            AccountBalanceRow total = totals.get(key);
+            if (total == null) {
+                total = new AccountBalanceRow();
+                total.accountId = line.accountId;
+                total.accountName = line.accountName;
+                total.accountType = line.accountType;
+                total.currencyCode = currency;
+                totals.put(key, total);
+            } else if (!total.accountType.equals(line.accountType)) {
+                throw new IllegalArgumentException("تصنيف الحساب غير متسق داخل الفترة");
+            }
+            total.totalDebit = Math.addExact(total.totalDebit, line.debit);
+            total.totalCredit = Math.addExact(total.totalCredit, line.credit);
+        }
+        return build(new ArrayList<>(totals.values()));
+    }
+
+    /** Converts statement totals into simple immutable rows suitable for UI list binding. */
+    public static List<UiRow> toUiRows(List<CurrencyStatements> reports) {
+        if (reports == null) throw new IllegalArgumentException("التقارير مطلوبة");
+        List<UiRow> rows = new ArrayList<>();
+        for (CurrencyStatements report : reports) {
+            if (report == null) throw new IllegalArgumentException("بيانات التقرير غير مكتملة");
+            String currency = MoneyCurrency.requireSupported(report.currencyCode);
+            rows.add(new UiRow(currency, "إجمالي ميزان المراجعة — مدين", report.trialDebit));
+            rows.add(new UiRow(currency, "إجمالي ميزان المراجعة — دائن", report.trialCredit));
+            rows.add(new UiRow(currency, "الإيرادات", report.income));
+            rows.add(new UiRow(currency, "المصروفات", report.expenses));
+            rows.add(new UiRow(currency, "صافي نتيجة الفترة", report.netIncome));
+            rows.add(new UiRow(currency, "الأصول", report.assets));
+            rows.add(new UiRow(currency, "الالتزامات", report.liabilities));
+            rows.add(new UiRow(currency, "حقوق الملكية", report.equity));
+            rows.add(new UiRow(currency, "إجمالي الالتزامات وحقوق الملكية",
+                    report.totalLiabilitiesAndEquity));
+        }
+        return rows;
+    }
+
+    private static void requirePeriod(String startInclusive, String endExclusive) {
+        if (startInclusive == null || endExclusive == null
+                || !startInclusive.matches("\\d{4}-\\d{2}-\\d{2}T.*Z")
+                || !endExclusive.matches("\\d{4}-\\d{2}-\\d{2}T.*Z")
+                || startInclusive.compareTo(endExclusive) >= 0) {
+            throw new IllegalArgumentException("الفترة يجب أن تكون UTC ISO-8601 وبنهاية لاحقة للبداية");
+        }
+    }
+
+    public static final class UiRow {
+        public final String currencyCode;
+        public final String label;
+        public final BigDecimal amount;
+
+        private UiRow(String currencyCode, String label, BigDecimal amount) {
+            this.currencyCode = currencyCode;
+            this.label = label;
+            this.amount = amount;
+        }
+    }
+
     public static final class CurrencyStatements {
         public final String currencyCode;
         public BigDecimal trialDebit = BigDecimal.ZERO;
