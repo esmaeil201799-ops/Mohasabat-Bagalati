@@ -25,6 +25,11 @@
 
         <!-- الشاشة الرئيسية لنظام المحاسبة والمخزون WebView -->
         <activity
+            android:name=".WebViewAccountingActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
