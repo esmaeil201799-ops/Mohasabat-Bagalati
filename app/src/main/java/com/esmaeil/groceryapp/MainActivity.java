@@ -220,6 +220,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnArchiveManagement).setOnClickListener(view -> showArchiveManagement());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountingOperationsActivity.class)));
+        findViewById(R.id.btnOpenWebAccounting).setOnClickListener(view ->
+                startActivity(new Intent(this, WebViewAccountingActivity.class)));
         findViewById(R.id.btnManageUsers).setOnClickListener(view -> showCreateUserDialog());
         findViewById(R.id.btnPrintStatement).setOnClickListener(view -> showSalesHistory());
         findViewById(R.id.btnShareReport).setOnClickListener(view -> requestLegacyExport());
