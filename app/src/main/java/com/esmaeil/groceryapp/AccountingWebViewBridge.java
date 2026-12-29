@@ -33,12 +33,12 @@ public final class AccountingWebViewBridge {
             Invoice reversed = new ReturnReversalService(database).reverse(
                     originalReturnInvoiceId.trim(), reason.trim(), idempotencyKey.trim());
             JSONObject data = new JSONObject();
-            data.put("invoiceId", reversed.invoiceId);
-            data.put("type", reversed.type);
-            data.put("status", reversed.status);
-            data.put("total", reversed.total);
-            data.put("currencyCode", reversed.currencyCode);
-            data.put("originalInvoiceId", reversed.originalInvoiceId);
+            put(data, "invoiceId", reversed.invoiceId);
+            put(data, "type", reversed.type);
+            put(data, "status", reversed.status);
+            put(data, "total", reversed.total);
+            put(data, "currencyCode", reversed.currencyCode);
+            put(data, "originalInvoiceId", reversed.originalInvoiceId);
             return success(data);
         });
     }
@@ -65,10 +65,10 @@ public final class AccountingWebViewBridge {
             WorkShiftService.Difference difference =
                     WorkShiftService.difference(expected, actualCash);
             JSONObject data = new JSONObject();
-            data.put("expectedCash", expected);
-            data.put("actualCash", actualCash);
-            data.put("differenceAmount", difference.amount);
-            data.put("differenceType", difference.type.name());
+            put(data, "expectedCash", expected);
+            put(data, "actualCash", actualCash);
+            put(data, "differenceAmount", difference.amount);
+            put(data, "differenceType", difference.type.name());
             return success(data);
         });
     }
@@ -129,6 +129,14 @@ public final class AccountingWebViewBridge {
     private static String safeMessage(RuntimeException exception, String fallback) {
         String message = exception.getMessage();
         return message == null || message.trim().isEmpty() ? fallback : message;
+    }
+
+    private static void put(JSONObject target, String key, Object value) {
+        try {
+            target.put(key, value);
+        } catch (JSONException exception) {
+            throw new IllegalStateException("تعذر تجهيز بيانات نتيجة الجسر", exception);
+        }
     }
 
     private static String success(JSONObject data) {
