@@ -1,0 +1,122 @@
+package com.esmaeil.groceryapp;
+
+import android.os.Bundle;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class SourceDocumentActivity extends AppCompatActivity {
+    private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
+    private AppDatabase database;
+    private TextView content;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (!SessionManager.hasSession()) {
+            finish();
+            return;
+        }
+        database = AppDatabase.open(getApplicationContext());
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int padding = (int) (16 * getResources().getDisplayMetrics().density);
+        column.setPadding(padding, padding, padding, padding);
+        TextView title = new TextView(this);
+        title.setText("المستند المصدر للحركة المحاسبية");
+        title.setTextSize(21);
+        column.addView(title);
+        content = new TextView(this);
+        content.setTextSize(15);
+        content.setPadding(0, padding, 0, padding);
+        column.addView(content);
+        scroll.addView(column);
+        setContentView(scroll);
+        String sourceType = getIntent().getStringExtra("sourceType");
+        String sourceId = getIntent().getStringExtra("sourceId");
+        databaseExecutor.execute(() -> loadSource(sourceType, sourceId));
+    }
+
+    private void loadSource(String sourceType, String sourceId) {
+        try {
+            SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+            if (sourceType == null || sourceId == null || sourceId.trim().isEmpty()) {
+                throw new IllegalArgumentException("مرجع المستند غير صالح");
+            }
+            JournalEntry entry = database.accountDao()
+                    .getPostedJournalEntryByReference(sourceType, sourceId);
+            if (entry == null) throw new IllegalStateException("لم يُعثر على قيد مرحّل مطابق لهذا المرجع");
+            StringBuilder output = new StringBuilder();
+            output.append("نوع المصدر: ").append(sourceType).append('\n')
+                    .append("رقم المصدر: ").append(sourceId).append('\n')
+                    .append("تاريخ القيد: ").append(entry.date).append('\n')
+                    .append("الوصف: ").append(entry.description).append("\n")
+                    .append("إجمالي مدين: ").append(entry.totalDebit)
+                    .append(" | إجمالي دائن: ").append(entry.totalCredit).append("\n")
+                    .append("الحالة: مرحّل ومتوازن\n\n");
+            Invoice invoice = database.erpDao().getInvoice(sourceId);
+            if (invoice != null) {
+                output.append("الفاتورة: ").append(invoice.type).append('\n')
+                        .append("العملة: ").append(MoneyCurrency.displayName(invoice.currencyCode)).append('\n')
+                        .append("الإجمالي: ").append(invoice.total)
+                        .append(" | المدفوع: ").append(invoice.paid).append('\n')
+                        .append("حالة السداد: ").append(invoice.paymentStatus).append('\n');
+                if (invoice.partnerId != null) {
+                    BusinessPartner partner = database.erpDao().getPartner(invoice.partnerId);
+                    output.append("العميل أو المورد: ")
+                            .append(partner == null ? invoice.partnerId : partner.name).append('\n');
+                }
+                if (invoice.originalInvoiceId != null) {
+                    output.append("الفاتورة الأصلية: ").append(invoice.originalInvoiceId).append('\n');
+                }
+                output.append("\nتفاصيل الأصناف:\n");
+                for (InvoiceLine line : database.erpDao().getInvoiceLines(invoice.invoiceId)) {
+                    InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                    long baseScaled = line.baseQuantityScaled > 0 ? line.baseQuantityScaled
+                            : QuantityMath.toScaled(java.math.BigDecimal.valueOf(line.quantity));
+                    output.append("• ").append(item == null ? line.itemId : item.itemName)
+                            .append(" — ").append(QuantityMath.fromScaled(baseScaled)
+                                    .stripTrailingZeros().toPlainString())
+                            .append(' ').append(line.selectedUnitName == null
+                                    ? "بالوحدة الأساسية" : line.selectedUnitName)
+                            .append(" — القيمة: ").append(line.lineTotal).append('\n');
+                }
+            }
+            output.append("\nسطور القيد:\n");
+            List<JournalLine> lines = database.accountDao().getJournalLines(entry.entryId);
+            for (JournalLine line : lines) {
+                Account account = database.accountDao().getAccount(line.accountId);
+                output.append("• ").append(account == null ? line.accountId : account.accountName)
+                        .append(" — مدين: ").append(line.debit)
+                        .append(" | دائن: ").append(line.credit);
+                if (line.partnerId != null) {
+                    BusinessPartner partner = database.erpDao().getPartner(line.partnerId);
+                    output.append(" — ").append(partner == null ? line.partnerId : partner.name);
+                }
+                output.append('\n');
+            }
+            String result = output.toString();
+            runOnUiThread(() -> content.setText(result));
+        } catch (RuntimeException exception) {
+            runOnUiThread(() -> content.setText("تعذر فتح المستند المصدر: "
+                    + (exception.getMessage() == null ? "خطأ غير محدد" : exception.getMessage())));
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (database != null) databaseExecutor.execute(database::close);
+        databaseExecutor.shutdown();
+        super.onDestroy();
+    }
+}
