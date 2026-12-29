@@ -24,7 +24,13 @@ assert 'version = 12' in database and 'MIGRATION_8_9' in database and 'MIGRATION
 assert 'database.runInTransaction' in sale_service, 'sales are not posted transactionally'
 assert 'import android.database.sqlite.SQLiteOpenHelper' not in java_sources
 assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources
-assert 'android.webkit.WebView' not in java_sources
+webview_activity = (java_root / 'com/esmaeil/groceryapp/WebViewAccountingActivity.java').read_text(encoding='utf-8')
+assert 'WebViewAssetLoader' in webview_activity, 'WebView must serve bundled assets through WebViewAssetLoader'
+assert 'setAllowFileAccess(false)' in webview_activity, 'WebView file access must remain disabled'
+assert 'setAllowContentAccess(false)' in webview_activity, 'WebView content access must remain disabled'
+assert 'MIXED_CONTENT_NEVER_ALLOW' in webview_activity, 'WebView mixed content must remain disabled'
+assert 'addJavascriptInterface' in webview_activity and 'AccountingWebViewBridge' in webview_activity, 'restricted accounting bridge missing'
+assert 'appassets.androidplatform.net' in webview_activity, 'trusted local asset origin missing'
 room_test = (root / 'app/src/test/java/com/esmaeil/groceryapp/RoomPersistenceTest.java')
 assert room_test.is_file(), 'Room persistence tests missing'
 room_test_source = room_test.read_text(encoding='utf-8')
