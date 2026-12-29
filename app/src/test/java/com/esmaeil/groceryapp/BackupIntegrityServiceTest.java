@@ -4,11 +4,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
+import java.nio.charset.Charset;
 
 public class BackupIntegrityServiceTest {
     @Test
     public void acceptsNamedJsonBackupWithMatchingSha256() {
-        byte[] json = "{}".getBytes(java.nio.charset.Charset.forName("UTF-8"));
+        byte[] json = "{}".getBytes(Charset.forName("UTF-8"));
         BackupIntegrityService.Verification result = BackupIntegrityService.verifyJsonBackup(
                 "mohasabat_bagalati_backup_2026-12-29.json", json,
                 "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a");
@@ -26,7 +27,7 @@ public class BackupIntegrityServiceTest {
                 "mohasabat_bagalati_backup_2026-02-30.json", json,
                 "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"));
         expectIllegalArgument(() -> BackupIntegrityService.verifyJsonBackup(
-                "mohasabat_bagalati_backup_2026-12-29.json", "[]".getBytes(),
+                "mohasabat_bagalati_backup_2026-12-29.json", "[]".getBytes(Charset.forName("UTF-8")),
                 "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"));
         try {
             BackupIntegrityService.verifyJsonBackup(
