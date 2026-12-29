@@ -1721,6 +1721,139 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals() {
+        context.deleteDatabase(MIGRATION_DATABASE);
+        AppDatabase seed = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            InventoryItem item = new InventoryItem();
+            item.itemId = "migration-11-stock";
+            item.itemName = "Legacy stock";
+            item.quantity = 7;
+            item.quantityScaled = 7_000_000L;
+            item.purchasePriceAverage = 23;
+            item.sellingPrice = 30;
+            seed.inventoryDao().insertItem(item);
+
+            StockMovement movement = new StockMovement();
+            movement.movementId = "migration-11-movement";
+            movement.itemId = item.itemId;
+            movement.referenceId = "legacy-reference";
+            movement.movementType = "LEGACY";
+            movement.quantityChange = 2;
+            movement.quantityChangeScaled = 2_000_000L;
+            movement.costAtTheTime = 23;
+            movement.currencyCode = MoneyCurrency.YER;
+            movement.date = "2026-12-28";
+            seed.inventoryDao().insertMovement(movement);
+
+            Invoice original = new Invoice();
+            original.invoiceId = "migration-11-original-return";
+            original.idempotencyKey = "migration-11-original-key";
+            original.requestFingerprint = "migration-11-original";
+            original.type = "SALE_RETURN";
+            original.issuedAt = 100;
+            original.currencyCode = MoneyCurrency.YER;
+            original.status = "POSTED";
+            seed.erpDao().insertInvoice(original);
+
+            Invoice reversalInvoice = new Invoice();
+            reversalInvoice.invoiceId = "migration-11-reversal-invoice";
+            reversalInvoice.idempotencyKey = "migration-11-reversal-key";
+            reversalInvoice.requestFingerprint = "migration-11-reversal";
+            reversalInvoice.type = "SALE_RETURN_REVERSAL";
+            reversalInvoice.issuedAt = 101;
+            reversalInvoice.currencyCode = MoneyCurrency.YER;
+            reversalInvoice.status = "POSTED";
+            seed.erpDao().insertInvoice(reversalInvoice);
+        } finally {
+            seed.close();
+        }
+
+        SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        try {
+            legacy.execSQL("DROP TABLE return_reversals");
+            legacy.execSQL("DROP INDEX index_journal_entries_sourceType");
+            legacy.execSQL("DROP INDEX index_journal_entries_sourceId");
+            legacy.execSQL("DROP INDEX index_journal_entries_referenceNumber");
+            legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceType");
+            legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceId");
+            legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN referenceNumber");
+            legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostBefore");
+            legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostAfter");
+            legacy.execSQL("PRAGMA user_version = 11");
+        } finally {
+            legacy.close();
+        }
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            InventoryItem retained = migrated.inventoryDao().getItem("migration-11-stock");
+            assertNotNull(retained);
+            assertEquals(7_000_000L, retained.quantityScaled);
+            assertEquals(23L, retained.purchasePriceAverage);
+            StockMovement retainedMovement =
+                    migrated.inventoryDao().getMovementById("migration-11-movement");
+            assertNotNull(retainedMovement);
+            assertEquals(2_000_000L, retainedMovement.quantityChangeScaled);
+
+            Cursor nullableColumns = migrated.getOpenHelper().getReadableDatabase().query(
+                    "SELECT averageCostBefore, averageCostAfter FROM stock_movements "
+                            + "WHERE movementId = 'migration-11-movement'");
+            try {
+                assertTrue(nullableColumns.moveToFirst());
+                assertTrue(nullableColumns.isNull(0));
+                assertTrue(nullableColumns.isNull(1));
+            } finally {
+                nullableColumns.close();
+            }
+            Cursor sourceColumns = migrated.getOpenHelper().getReadableDatabase().query(
+                    "SELECT sourceType, sourceId, referenceNumber FROM journal_entries LIMIT 1");
+            try {
+                assertFalse(sourceColumns.moveToFirst());
+            } finally {
+                sourceColumns.close();
+            }
+
+            ReturnReversal reversal = new ReturnReversal();
+            reversal.reversalId = "migration-11-reversal-record";
+            reversal.originalReturnInvoiceId = "migration-11-original-return";
+            reversal.reversalInvoiceId = "migration-11-reversal-invoice";
+            reversal.idempotencyKey = "migration-11-reversal-idempotency";
+            reversal.reason = "اختبار ترحيل";
+            reversal.actorUserId = "migration-test-actor";
+            reversal.createdAt = 200;
+            migrated.returnReversalDao().insert(reversal);
+            assertEquals(reversal.reversalId,
+                    migrated.returnReversalDao().findByOriginalReturnInvoiceId(
+                            reversal.originalReturnInvoiceId).reversalId);
+            assertEquals(reversal.reversalId,
+                    migrated.returnReversalDao().findByIdempotencyKey(
+                            reversal.idempotencyKey).reversalId);
+
+            ReturnReversal duplicate = new ReturnReversal();
+            duplicate.reversalId = "migration-11-duplicate";
+            duplicate.originalReturnInvoiceId = reversal.originalReturnInvoiceId;
+            duplicate.reversalInvoiceId = "migration-11-original-return";
+            duplicate.idempotencyKey = "migration-11-another-idempotency";
+            duplicate.reason = "duplicate";
+            duplicate.actorUserId = "migration-test-actor";
+            duplicate.createdAt = 201;
+            boolean duplicateRejected = false;
+            try {
+                migrated.returnReversalDao().insert(duplicate);
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                duplicateRejected = true;
+            }
+            assertTrue(duplicateRejected);
+            assertEquals(1, countRows(migrated, "return_reversals"));
+        } finally {
+            migrated.close();
+        }
+    }
+
     private AppDatabase openDatabase() {
         return AppDatabase.open(context, TEST_DATABASE);
     }
