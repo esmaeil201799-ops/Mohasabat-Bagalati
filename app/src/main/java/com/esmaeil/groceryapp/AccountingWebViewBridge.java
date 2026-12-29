@@ -74,22 +74,27 @@ public final class AccountingWebViewBridge {
     }
 
     private String run(BridgeOperation operation) {
-        Future<String> future = executor.submit(() -> {
-            try {
-                return operation.execute();
-            } catch (SecurityException exception) {
-                return failure("PERMISSION_DENIED", safeMessage(exception,
-                        "لا تملك صلاحية تنفيذ العملية"));
-            } catch (IllegalArgumentException exception) {
-                return failure("INVALID_INPUT", safeMessage(exception,
-                        "البيانات المدخلة غير صالحة"));
-            } catch (IllegalStateException exception) {
-                return failure("OPERATION_REJECTED", safeMessage(exception,
-                        "تعذر قبول العملية"));
-            } catch (RuntimeException exception) {
-                return failure("INTERNAL_ERROR", "تعذر إكمال العملية؛ لم يتم اعتماد نجاحها");
-            }
-        });
+        Future<String> future;
+        try {
+            future = executor.submit(() -> {
+                try {
+                    return operation.execute();
+                } catch (SecurityException exception) {
+                    return failure("PERMISSION_DENIED", safeMessage(exception,
+                            "لا تملك صلاحية تنفيذ العملية"));
+                } catch (IllegalArgumentException exception) {
+                    return failure("INVALID_INPUT", safeMessage(exception,
+                            "البيانات المدخلة غير صالحة"));
+                } catch (IllegalStateException exception) {
+                    return failure("OPERATION_REJECTED", safeMessage(exception,
+                            "تعذر قبول العملية"));
+                } catch (RuntimeException exception) {
+                    return failure("INTERNAL_ERROR", "تعذر إكمال العملية؛ لم يتم اعتماد نجاحها");
+                }
+            });
+        } catch (RuntimeException exception) {
+            return failure("BRIDGE_CLOSED", "واجهة المحاسبة غير متاحة حاليًا");
+        }
         try {
             return future.get();
         } catch (InterruptedException exception) {
