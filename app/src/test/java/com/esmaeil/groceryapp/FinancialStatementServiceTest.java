@@ -39,6 +39,54 @@ public class FinancialStatementServiceTest {
         assertEquals(BigDecimal.ZERO, sar.income);
     }
 
+    @Test
+    public void buildsPeriodStatementsFromPostedLinesAndCreatesUiRows() {
+        List<PostedAccountLineRow> lines = Arrays.asList(
+                line("cash", "Cash", "ASSET", "YER", 1_000, 0),
+                line("capital", "Capital", "EQUITY", "YER", 0, 300),
+                line("sales", "Sales", "REVENUE", "YER", 0, 800),
+                line("expense", "Expense", "EXPENSE", "YER", 100, 0));
+
+        List<FinancialStatementService.CurrencyStatements> reports =
+                FinancialStatementService.buildForPeriod(lines,
+                        "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z");
+        assertEquals(1, reports.size());
+        assertEquals(new BigDecimal("700"), reports.get(0).netIncome);
+        assertTrue(reports.get(0).trialBalanceMatches());
+        assertTrue(reports.get(0).balanceSheetMatches());
+
+        List<FinancialStatementService.UiRow> uiRows =
+                FinancialStatementService.toUiRows(reports);
+        assertEquals(9, uiRows.size());
+        assertEquals("YER", uiRows.get(0).currencyCode);
+        assertEquals("صافي نتيجة الفترة", uiRows.get(4).label);
+        assertEquals(new BigDecimal("700"), uiRows.get(4).amount);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void rejectsPeriodLineOutsideRequestedRange() {
+        PostedAccountLineRow outside = line(
+                "cash", "Cash", "ASSET", "YER", 10, 0);
+        outside.date = "2026-11-30T23:59:59.999Z";
+        FinancialStatementService.buildForPeriod(Arrays.asList(outside),
+                "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z");
+    }
+
+    private static PostedAccountLineRow line(String accountId, String accountName,
+                                             String type, String currency,
+                                             long debit, long credit) {
+        PostedAccountLineRow line = new PostedAccountLineRow();
+        line.entryId = "entry";
+        line.date = "2026-12-15T12:00:00.000Z";
+        line.accountId = accountId;
+        line.accountName = accountName;
+        line.accountType = type;
+        line.currencyCode = currency;
+        line.debit = debit;
+        line.credit = credit;
+        return line;
+    }
+
     private static AccountBalanceRow row(String id, String type, String currency,
                                          long debit, long credit) {
         AccountBalanceRow row = new AccountBalanceRow();
