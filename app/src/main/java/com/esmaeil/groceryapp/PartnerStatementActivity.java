@@ -137,7 +137,17 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                 StringBuilder output = new StringBuilder();
                 output.append("الاسم: ").append(partner.name).append('\n');
                 output.append("النوع: ").append(BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
-                        ? "عميل" : "مورد").append("\n\n");
+                        ? "عميل" : "مورد").append("\n");
+                Map<String, Long> postedBalances =
+                        new PartnerBalanceService(database).getPostedBalances(partner.partnerId);
+                output.append("الرصيد الحالي من القيود المرحلة فقط (isPosted=1):\n");
+                for (String currency : new String[]{MoneyCurrency.YER, MoneyCurrency.SAR}) {
+                    long balance = postedBalances.get(currency);
+                    output.append(currency).append(": ").append(Math.abs(balance)).append(" — ")
+                            .append(PartnerBalanceService.balanceLabel(partner.type, balance))
+                            .append('\n');
+                }
+                output.append('\n');
                 if (rows.isEmpty()) {
                     output.append("لا توجد حركات محاسبية مرحلة لهذا الحساب.");
                 } else {

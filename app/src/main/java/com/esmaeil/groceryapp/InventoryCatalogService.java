@@ -126,6 +126,16 @@ public final class InventoryCatalogService {
         });
     }
 
+    /** Returns immutable conversion-change snapshots stored in Room app_settings. */
+    public java.util.List<AppSetting> getUnitConversionHistory(String conversionId) {
+        SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
+        if (conversionId == null || conversionId.trim().isEmpty()) {
+            throw new IllegalArgumentException("معرّف تحويل الوحدة مطلوب");
+        }
+        return database.erpDao().getSettingsByPrefix(
+                "unit_conversion_history:" + conversionId + ":");
+    }
+
     public void updateUnitConversion(String itemId, String unitId, long factorScaled,
                                      boolean active, String reason) {
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
@@ -139,14 +149,28 @@ public final class InventoryCatalogService {
             if (item == null || conversion == null) {
                 throw new IllegalArgumentException("تعريف الصنف أو الوحدة غير موجود");
             }
+            long previousFactorScaled = conversion.baseUnitsPerUnitScaled > 0
+                    ? conversion.baseUnitsPerUnitScaled
+                    : Math.multiplyExact(conversion.baseUnitsPerUnit, QuantityMath.SCALE);
+            boolean previousActive = conversion.isActive;
+            long changedAt = System.currentTimeMillis();
+            String historyKey = "unit_conversion_history:" + conversion.conversionId
+                    + ":" + changedAt + ":" + UUID.randomUUID();
+            String historyValue = previousFactorScaled + "|" + factorScaled + "|"
+                    + previousActive + "|" + active + "|" + reason.trim();
+            // The immutable history row and conversion update share one Room transaction.
+            // If the conversion update or audit fails, Room rolls both changes back.
+            database.erpDao().putSetting(historyKey, historyValue);
             conversion.baseUnitsPerUnitScaled = factorScaled;
             conversion.baseUnitsPerUnit = factorScaled / QuantityMath.SCALE;
             conversion.isActive = active;
             if (database.inventoryDao().updateUnitConversion(conversion) != 1) {
-                throw new IllegalStateException("تعذر تحديث تحويل الوحدة");
+                throw new IllegalStateException("تعذر تحديث تحويل الوحدة؛ أُلغي سجل التغيير أيضاً");
             }
             AccountingAccounts.audit(database, actor.userId, "UPDATE", "UNIT_CONVERSION",
-                    conversion.conversionId, reason.trim(), System.currentTimeMillis());
+                    conversion.conversionId, "معامل التحويل: " + previousFactorScaled
+                            + " → " + factorScaled + "؛ نشط: " + previousActive
+                            + " → " + active + "؛ السبب: " + reason.trim(), changedAt);
         });
     }
 }

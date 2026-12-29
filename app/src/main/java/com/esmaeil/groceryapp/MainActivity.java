@@ -361,7 +361,45 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void submitCashSale() {
-        submitSale(0, null, true);
+        List<SaleService.SaleLine> lines = currentSaleLines();
+        if (lines == null) return;
+        databaseExecutor.execute(() -> {
+            try {
+                InventoryItem first = database.inventoryDao().getItem(lines.get(0).itemId);
+                if (first == null) throw new IllegalArgumentException("الصنف غير موجود");
+                String currency = first.currencyCode;
+                long total = new SaleService(database).previewSaleTotal(lines, currency);
+                runOnUiThread(() -> {
+                    LinearLayout form = createForm();
+                    EditText tender = addField(form, "المبلغ النقدي المستلم", Long.toString(total), true);
+                    EditText customer = addField(form, "اسم العميل إذا كان المبلغ أقل من الإجمالي", "", false);
+                    new AlertDialog.Builder(this).setTitle("تحصيل قيمة الفاتورة")
+                            .setMessage("إجمالي الفاتورة: " + total + " " + currency
+                                    + "\nسيُحسب الباقي تلقائياً، ويُفحص رصيد الصندوق قبل اعتماده. "
+                                    + "إذا كان المقبوض أقل من الإجمالي فسيسجل المتبقي على العميل.")
+                            .setView(form).setNegativeButton("إلغاء", null)
+                            .setPositiveButton("متابعة", (dialog, which) -> {
+                                try {
+                                    long received = parseNonNegative(tender.getText().toString());
+                                    if (received >= total) {
+                                        submitSale(0, null, true, false, received);
+                                    } else {
+                                        String name = customer.getText().toString().trim();
+                                        if (name.isEmpty()) {
+                                            showMessage("اسم العميل مطلوب لترحيل المتبقي كآجل");
+                                            return;
+                                        }
+                                        submitSale(received, name, false, false, null);
+                                    }
+                                } catch (IllegalArgumentException error) {
+                                    showMessage(error.getMessage());
+                                }
+                            }).show();
+                });
+            } catch (RuntimeException error) {
+                showDatabaseError("تعذر معاينة الفاتورة قبل التحصيل", error);
+            }
+        });
     }
 
     private void askCustomerForCreditSale() {
@@ -370,13 +408,61 @@ public class MainActivity extends AppCompatActivity {
         EditText paid = addField(form, "المبلغ المدفوع الآن (0 للبيع الآجل)", "0", true);
         new AlertDialog.Builder(this)
                 .setTitle("بيع آجل أو جزئي")
-                .setMessage("سيسجل المتبقي ذمةً على العميل.")
+                .setMessage("ستظهر ذمة العميل الحالية ومعاينة الرصيد بعد الفاتورة قبل الترحيل.")
                 .setView(form)
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("اعتماد البيع", (dialog, which) -> {
+                .setPositiveButton("معاينة الرصيد", (dialog, which) -> {
                     try {
                         long amount = parseNonNegative(paid.getText().toString());
-                        submitSale(amount, customer.getText().toString(), false);
+                        String name = customer.getText().toString().trim();
+                        if (name.isEmpty()) throw new IllegalArgumentException("اسم العميل مطلوب");
+                        List<SaleService.SaleLine> lines = currentSaleLines();
+                        if (lines == null) return;
+                        databaseExecutor.execute(() -> {
+                            try {
+                                InventoryItem first = database.inventoryDao().getItem(lines.get(0).itemId);
+                                if (first == null) throw new IllegalArgumentException("الصنف غير موجود");
+                                String currency = first.currencyCode;
+                                long total = new SaleService(database).previewSaleTotal(lines, currency);
+                                if (amount > total) throw new IllegalArgumentException("المبلغ المدفوع يتجاوز إجمالي الفاتورة");
+                                long due = total - amount;
+                                BusinessPartner partner = database.erpDao().getActivePartnerByName(
+                                        BusinessPartner.TYPE_CUSTOMER, name);
+                                AppUser viewer = SessionManager.currentUser(database);
+                                boolean canViewBalances = viewer != null && SessionManager.isAllowed(
+                                        viewer.role, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                                long after = due;
+                                String balancesText = canViewBalances
+                                        ? "لا يوجد رصيد سابق مرحّل لهذا العميل."
+                                        : "عرض رصيد العميل غير متاح لهذه الصلاحية.";
+                                if (partner != null && canViewBalances) {
+                                    PartnerBalanceService balances = new PartnerBalanceService(database);
+                                    java.util.Map<String, Long> all = balances.getPostedBalances(partner.partnerId);
+                                    after = balances.previewAfter(partner.partnerId, currency, due, 0);
+                                    balancesText = "الرصيد السابق: YER " + Math.abs(all.get(MoneyCurrency.YER)) + " "
+                                            + PartnerBalanceService.balanceLabel(BusinessPartner.TYPE_CUSTOMER, all.get(MoneyCurrency.YER))
+                                            + " | SAR " + Math.abs(all.get(MoneyCurrency.SAR)) + " "
+                                            + PartnerBalanceService.balanceLabel(BusinessPartner.TYPE_CUSTOMER, all.get(MoneyCurrency.SAR));
+                                }
+                                String finalText = balancesText + "\nإجمالي الفاتورة: " + total + " " + currency
+                                        + "\nالمقبوض: " + amount + " " + currency
+                                        + "\nالمتبقي: " + due + " " + currency
+                                        + (canViewBalances
+                                                ? "\nالرصيد بعد العملية: " + after + " " + currency
+                                                        + "\n" + PartnerBalanceService.balanceLabel(
+                                                                BusinessPartner.TYPE_CUSTOMER, after)
+                                                : "\nمعاينة الرصيد بعد العملية غير متاحة لهذه الصلاحية.");
+                                runOnUiThread(() -> new AlertDialog.Builder(this)
+                                        .setTitle("معاينة رصيد العميل")
+                                        .setMessage(finalText)
+                                        .setNegativeButton("مراجعة", null)
+                                        .setPositiveButton("اعتماد البيع", (d, w) ->
+                                                submitSale(amount, name, false))
+                                        .show());
+                            } catch (RuntimeException error) {
+                                showDatabaseError("تعذرت معاينة رصيد العميل", error);
+                            }
+                        });
                     } catch (IllegalArgumentException exception) {
                         showMessage(exception.getMessage());
                     }
@@ -736,6 +822,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void submitSale(long amountPaid, String customerName, boolean payFullAmount,
                             boolean belowCostConfirmed) {
+        submitSale(amountPaid, customerName, payFullAmount, belowCostConfirmed, null);
+    }
+
+    private void submitSale(long amountPaid, String customerName, boolean payFullAmount,
+                            boolean belowCostConfirmed, Long cashTendered) {
         List<SaleService.SaleLine> lines = currentSaleLines();
         if (lines == null) {
             return;
@@ -766,7 +857,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     if (!finalNeedsApproval) {
-                        submitSale(amountPaid, customerName, payFullAmount, true);
+                        submitSale(amountPaid, customerName, payFullAmount, true, cashTendered);
                     } else if (!authorized) {
                         showMessage("توجد أصناف بسعر بيع أقل من أو يساوي سعر الشراء. يلزم اعتماد المالك أو المدير؛ لم يُرحّل البيع.");
                     } else {
@@ -775,7 +866,7 @@ public class MainActivity extends AppCompatActivity {
                                 .setMessage(warningText + "\\nلا يُعتمد البيع إلا بتأكيد المالك/المدير. سينعكس الفرق في ربح الفاتورة.")
                                 .setNegativeButton("مراجعة الأسعار", null)
                                 .setPositiveButton("تأكيد البيع رغم التحذير", (dialog, which) ->
-                                        submitSale(amountPaid, customerName, payFullAmount, true))
+                                        submitSale(amountPaid, customerName, payFullAmount, true, cashTendered))
                                 .show();
                     }
                 });
@@ -797,6 +888,7 @@ public class MainActivity extends AppCompatActivity {
                 String saleCurrency = firstItem.currencyCode;
                 StringBuilder fingerprintBuilder = new StringBuilder(saleCurrency).append('|')
                         .append(payFullAmount ? "FULL" : amountPaid).append('|')
+                        .append(cashTendered == null ? "NO_TENDER" : "TENDER:" + cashTendered).append('|')
                         .append(customerName == null ? "" : customerName.trim()
                                 .toLowerCase(Locale.ROOT));
                 for (SaleService.SaleLine line : lines) {
@@ -820,11 +912,14 @@ public class MainActivity extends AppCompatActivity {
                         throw new IllegalStateException("تعذر حفظ مفتاح إعادة المحاولة؛ لم يُرحّل البيع");
                     }
                 }
-                Invoice invoice = payFullAmount
-                        ? new SaleService(database).postSaleFullyPaid(
-                                lines, saleCurrency, operationKey)
-                        : new SaleService(database).postSale(
-                                lines, amountPaid, customerName, saleCurrency, operationKey);
+                SaleService saleService = new SaleService(database);
+                Invoice invoice = cashTendered != null
+                        ? saleService.postSaleWithCashTender(lines, cashTendered,
+                                saleCurrency, operationKey)
+                        : payFullAmount
+                                ? saleService.postSaleFullyPaid(lines, saleCurrency, operationKey)
+                                : saleService.postSale(lines, amountPaid, customerName,
+                                        saleCurrency, operationKey);
                 String completedDraftId = activePendingDraftId;
                 if (completedDraftId != null) {
                     try {
@@ -837,6 +932,10 @@ public class MainActivity extends AppCompatActivity {
                 }
                 boolean pendingCleared = pendingSale.edit().clear().commit();
                 String resultMessage = "تم حفظ الفاتورة " + invoice.invoiceId;
+                if (cashTendered != null && cashTendered > invoice.total) {
+                    resultMessage += "؛ الباقي للعميل: "
+                            + Math.subtractExact(cashTendered, invoice.total) + " " + saleCurrency;
+                }
                 if (!pendingCleared) {
                     resultMessage += "؛ احتُفظ بمفتاح إعادة المحاولة لتجنب التكرار";
                 }
@@ -1293,6 +1392,20 @@ public class MainActivity extends AppCompatActivity {
             try {
                 UnitConversion existing = database.inventoryDao()
                         .getUnitConversionForManagement(item.itemId, unit.unitId);
+                StringBuilder history = new StringBuilder();
+                if (existing != null) {
+                    for (AppSetting record : new InventoryCatalogService(database)
+                            .getUnitConversionHistory(existing.conversionId)) {
+                        String[] parts = record.settingValue.split("\\|", 5);
+                        history.append("\n• ").append(parts.length > 0 ? parts[0] : "?")
+                                .append(" → ").append(parts.length > 1 ? parts[1] : "?")
+                                .append(" | نشط: ").append(parts.length > 2 ? parts[2] : "?")
+                                .append(" → ").append(parts.length > 3 ? parts[3] : "?")
+                                .append(" | ").append(parts.length > 4 ? parts[4] : "");
+                    }
+                }
+                String historyText = history.length() == 0
+                        ? "لا يوجد سجل تغييرات سابق." : "سجل تغييرات المعامل:" + history;
                 runOnUiThread(() -> {
                     EditText factor = new EditText(this);
                     factor.setHint("عدد " + item.itemName + " بوحدته الأساسية في 1 " + unit.unitName);
@@ -1304,7 +1417,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     new AlertDialog.Builder(this)
                             .setTitle("تحويل " + unit.unitName + " إلى " + item.itemName)
-                            .setMessage("مثال: إذا كان الكرتون يحتوي 12 حبة، أدخل 12.")
+                            .setMessage("مثال: إذا كان الكرتون يحتوي 12 حبة، أدخل 12.\n" + historyText)
                             .setView(factor).setNegativeButton("إلغاء", null)
                             .setPositiveButton("حفظ التحويل", (dialog, which) ->
                                     databaseExecutor.execute(() -> {

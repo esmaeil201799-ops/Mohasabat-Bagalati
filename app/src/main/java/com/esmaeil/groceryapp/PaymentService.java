@@ -250,6 +250,35 @@ public final class PaymentService {
     }
 
 
+    /**
+     * Read-only balance preview for a customer receipt or supplier payment.
+     * The journal impact is reversed against the partner's existing posted balance.
+     */
+    public long previewPartnerBalanceAfterInvoicePayment(String invoiceId, long amount) {
+        SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+        if (invoiceId == null || invoiceId.trim().isEmpty() || amount <= 0) {
+            throw new IllegalArgumentException("الفاتورة والمبلغ الموجب مطلوبان للمعاينة");
+        }
+        Invoice invoice = database.erpDao().getInvoice(invoiceId);
+        if (invoice == null || !"POSTED".equals(invoice.status) || invoice.partnerId == null
+                || !(("SALE_CASH".equals(invoice.type) || "SALE_CREDIT".equals(invoice.type)
+                        || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type))
+                    || "PURCHASE".equals(invoice.type)
+                    || OpeningBalanceService.SUPPLIER_PAYABLE.equals(invoice.type))) {
+            throw new IllegalArgumentException("الفاتورة لا تحمل ذمة عميل أو مورد قابلة للسداد");
+        }
+        long outstanding = Math.subtractExact(
+                Math.subtractExact(invoice.total, invoice.paid), invoice.returnedAmount);
+        if (amount > outstanding) {
+            throw new IllegalArgumentException("مبلغ المعاينة يتجاوز الرصيد المستحق");
+        }
+        boolean receipt = "SALE_CASH".equals(invoice.type)
+                || "SALE_CREDIT".equals(invoice.type)
+                || OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(invoice.type);
+        return new PartnerBalanceService(database).previewAfter(invoice.partnerId,
+                invoice.currencyCode, receipt ? 0 : amount, receipt ? amount : 0);
+    }
+
     /** Read-only preview; the posting method independently revalidates every condition. */
     public long previewCustomerSettlementDiscount(String invoiceId, long cashAmount) {
         if (invoiceId == null || invoiceId.trim().isEmpty() || cashAmount <= 0) {

@@ -990,7 +990,10 @@ public class RoomPersistenceTest {
                     .getItem("purchase-payment-item").purchasePriceAverage);
             assertBalancedJournal(database, purchase.journalEntryId);
 
-            Payment supplierPayment = new PaymentService(database).postSupplierPayment(
+            PaymentService paymentServiceForPreview = new PaymentService(database);
+            assertEquals(40L, paymentServiceForPreview.previewPartnerBalanceAfterInvoicePayment(
+                    purchase.invoiceId, 50));
+            Payment supplierPayment = paymentServiceForPreview.postSupplierPayment(
                     purchase.invoiceId, 50, "supplier-payment-once");
             assertEquals(supplierPayment.paymentId,
                     new PaymentService(database).postSupplierPayment(
@@ -1001,7 +1004,9 @@ public class RoomPersistenceTest {
 
             Invoice creditSale = new SaleService(database).postSale(
                     "purchase-payment-item", 1, true, "عميل التحصيل", "credit-payment-source");
-            Payment receipt = new PaymentService(database).postCustomerReceipt(
+            assertEquals(75L, paymentServiceForPreview.previewPartnerBalanceAfterInvoicePayment(
+                    creditSale.invoiceId, 25));
+            Payment receipt = paymentServiceForPreview.postCustomerReceipt(
                     creditSale.invoiceId, 25, "customer-receipt-once");
             assertEquals(25L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals(945L, database.erpDao().getCashBalance(MoneyCurrency.YER));
@@ -1065,6 +1070,255 @@ public class RoomPersistenceTest {
             assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertBalancedJournal(database, reversal.journalEntryId);
             assertEquals(auditEventsBeforeReceipt + 2, countRows(database, "audit_events"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void cashTenderCalculatesChangeAndPostsSeparateAtomicCashMovements() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    100, MoneyCurrency.YER, "cash-tender-opening");
+            insertInventoryItem(database, "cash-tender-item", 5, 10, 50);
+
+            Invoice sale = new SaleService(database).postSaleWithCashTender(
+                    Collections.singletonList(new SaleService.SaleLine("cash-tender-item", 1)),
+                    70, MoneyCurrency.YER, "cash-tender-sale");
+
+            assertEquals(50L, sale.total);
+            assertEquals(50L, sale.paid);
+            assertEquals(150L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            CashMovement tender = database.erpDao().getCashMovementByReference(
+                    "SALE_TENDER", sale.invoiceId);
+            CashMovement change = database.erpDao().getCashMovementByReference(
+                    "SALE_CHANGE", sale.invoiceId);
+            assertNotNull(tender);
+            assertNotNull(change);
+            assertEquals(70L, tender.amount);
+            assertEquals(-20L, change.amount);
+            assertEquals(0L, tender.amount + change.amount - sale.total);
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+            assertEquals(4L, database.inventoryDao().getItem("cash-tender-item").quantityScaled);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void insufficientCashDrawerForChangeRollsBackEntireSale() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    10, MoneyCurrency.YER, "cash-change-insufficient-opening");
+            insertInventoryItem(database, "cash-change-insufficient-item", 2, 10, 50);
+            boolean rejected = false;
+            try {
+                new SaleService(database).postSaleWithCashTender(
+                        Collections.singletonList(new SaleService.SaleLine(
+                                "cash-change-insufficient-item", 1)),
+                        70, MoneyCurrency.YER, "cash-change-insufficient-sale");
+            } catch (IllegalStateException expected) {
+                rejected = expected.getMessage().contains("رصيد الصندوق غير كافٍ");
+            }
+            assertTrue(rejected);
+            assertEquals(2_000_000L, database.inventoryDao()
+                    .getItem("cash-change-insufficient-item").quantityScaled);
+            assertEquals(0, countRows(database, "invoices"));
+            assertEquals(0, countRows(database, "journal_entries"));
+            assertEquals(0, countRows(database, "cash_movements"));
+            assertEquals(10L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void fractionalConvertedSaleUsesAdditionalBarcodeAndSnapshotsConversion() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            Unit piece = new Unit();
+            piece.unitId = "fraction-piece";
+            piece.unitName = "حبة";
+            database.inventoryDao().insertUnitIfMissing(piece);
+            Unit carton = new Unit();
+            carton.unitId = "fraction-carton";
+            carton.unitName = "كرتون";
+            database.inventoryDao().insertUnitIfMissing(carton);
+
+            InventoryItem item = new InventoryItem();
+            item.itemId = "fraction-converted-item";
+            item.itemName = "صنف كسري";
+            item.barcode = "fraction-main-barcode";
+            item.baseUnitId = piece.unitId;
+            item.quantityScaled = 750_000L;
+            item.quantity = 0;
+            item.purchasePriceAverage = 100;
+            item.sellingPrice = 200;
+            item.currencyCode = MoneyCurrency.YER;
+            database.inventoryDao().insertItem(item);
+            new InventoryCatalogService(database).addBarcode(item.itemId, "fraction-extra-barcode");
+            new InventoryCatalogService(database).createUnitConversion(
+                    item.itemId, carton.unitId, 2_000_000L, "كرتون يحتوي حبتين");
+
+            assertEquals(item.itemId, database.inventoryDao()
+                    .getItemByBarcode("fraction-extra-barcode").itemId);
+            SaleService service = new SaleService(database);
+            SaleService.SaleLine valid = new SaleService.SaleLine(item.itemId,
+                    new java.math.BigDecimal("0.25"), carton.unitId);
+            assertEquals(100L, service.previewSaleTotal(
+                    Collections.singletonList(valid), MoneyCurrency.YER));
+            Invoice sale = service.postSaleFullyPaid(
+                    Collections.singletonList(valid), MoneyCurrency.YER,
+                    "fraction-converted-sale");
+            InvoiceLine postedLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            assertEquals(250_000L, postedLine.enteredQuantityScaled);
+            assertEquals(2_000_000L, postedLine.conversionFactorScaled);
+            assertEquals(500_000L, postedLine.baseQuantityScaled);
+            assertEquals(250_000L, database.inventoryDao()
+                    .getItem(item.itemId).quantityScaled);
+
+            boolean insufficientRejected = false;
+            try {
+                service.previewSaleTotal(Collections.singletonList(
+                        new SaleService.SaleLine(item.itemId,
+                                new java.math.BigDecimal("0.5"), carton.unitId)),
+                        MoneyCurrency.YER);
+            } catch (IllegalStateException expected) {
+                insufficientRejected = true;
+            }
+            assertTrue(insufficientRejected);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void unitConversionHistoryIsAppendOnlyAndRollsBackWithFailedUpdate() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            Unit base = new Unit();
+            base.unitId = "history-base-unit";
+            base.unitName = "حبة";
+            database.inventoryDao().insertUnitIfMissing(base);
+            Unit carton = new Unit();
+            carton.unitId = "history-carton-unit";
+            carton.unitName = "كرتون";
+            database.inventoryDao().insertUnitIfMissing(carton);
+            InventoryItem item = new InventoryItem();
+            item.itemId = "history-conversion-item";
+            item.itemName = "صنف تاريخ التحويل";
+            item.baseUnitId = base.unitId;
+            item.sellingPrice = 100;
+            item.currencyCode = MoneyCurrency.YER;
+            database.inventoryDao().insertItem(item);
+
+            InventoryCatalogService service = new InventoryCatalogService(database);
+            service.createUnitConversion(item.itemId, carton.unitId,
+                    2_000_000L, "إنشاء التحويل");
+            UnitConversion conversion = database.inventoryDao()
+                    .getUnitConversionForManagement(item.itemId, carton.unitId);
+            service.updateUnitConversion(item.itemId, carton.unitId,
+                    3_000_000L, true, "تغيير محتوى الكرتون");
+            List<AppSetting> history = service.getUnitConversionHistory(conversion.conversionId);
+            assertEquals(1, history.size());
+            assertTrue(history.get(0).settingValue.startsWith("2000000|3000000|"));
+
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "CREATE TRIGGER reject_conversion_update BEFORE UPDATE ON unit_conversions "
+                            + "WHEN OLD.itemId = 'history-conversion-item' "
+                            + "BEGIN SELECT RAISE(IGNORE); END");
+            boolean failed = false;
+            try {
+                service.updateUnitConversion(item.itemId, carton.unitId,
+                        4_000_000L, true, "تغيير يجب أن يفشل");
+            } catch (IllegalStateException expected) {
+                failed = true;
+            }
+            assertTrue(failed);
+            assertEquals(3_000_000L, database.inventoryDao()
+                    .getUnitConversionForManagement(item.itemId, carton.unitId)
+                    .baseUnitsPerUnitScaled);
+            assertEquals(1, service.getUnitConversionHistory(conversion.conversionId).size());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void partnerBalancesAndPreviewsArePostedOnlyAndCurrencySeparated() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner customer = createPartner(database,
+                    "partner-balance-customer", BusinessPartner.TYPE_CUSTOMER);
+            BusinessPartner supplier = createPartner(database,
+                    "partner-balance-supplier", BusinessPartner.TYPE_SUPPLIER);
+            String customerYer = AccountingAccounts.account(database, "system-receivables",
+                    "ذمم العملاء", "ASSET", MoneyCurrency.YER);
+            String customerSar = AccountingAccounts.account(database, "system-receivables",
+                    "ذمم العملاء", "ASSET", MoneyCurrency.SAR);
+            String supplierYer = AccountingAccounts.account(database, "system-payables",
+                    "ذمم الموردين", "LIABILITY", MoneyCurrency.YER);
+            String sales = AccountingAccounts.account(database, "partner-balance-sales",
+                    "مبيعات اختبار", "INCOME", MoneyCurrency.YER);
+            String salesSar = AccountingAccounts.account(database, "partner-balance-sales",
+                    "مبيعات اختبار", "INCOME", MoneyCurrency.SAR);
+            database.runInTransaction(() -> {
+                JournalEntry customerYerEntry = AccountingAccounts.newEntry(database,
+                        "رصيد عميل بالريال اليمني", "BALANCE_TEST", "customer-balance-yer", 100);
+                AccountingEngine.postLines(database, customerYerEntry, Arrays.asList(
+                        AccountingAccounts.line(customerYerEntry.entryId, customerYer,
+                                customer.partnerId, 100, 0),
+                        AccountingAccounts.line(customerYerEntry.entryId, sales, null, 0, 100)));
+                JournalEntry customerSarEntry = AccountingAccounts.newEntry(database,
+                        "رصيد عميل بالريال السعودي", "BALANCE_TEST", "customer-balance-sar", 25);
+                AccountingEngine.postLines(database, customerSarEntry, Arrays.asList(
+                        AccountingAccounts.line(customerSarEntry.entryId, customerSar,
+                                customer.partnerId, 25, 0),
+                        AccountingAccounts.line(customerSarEntry.entryId, salesSar, null, 0, 25)));
+                JournalEntry supplierEntry = AccountingAccounts.newEntry(database,
+                        "رصيد مورد اختباري", "BALANCE_TEST", "supplier-balance", 150);
+                AccountingEngine.postLines(database, supplierEntry, Arrays.asList(
+                        AccountingAccounts.line(supplierEntry.entryId, sales, null, 150, 0),
+                        AccountingAccounts.line(supplierEntry.entryId, supplierYer,
+                                supplier.partnerId, 0, 150)));
+                JournalEntry unposted = new JournalEntry();
+                unposted.entryId = "partner-balance-unposted";
+                unposted.date = AppDateTime.formatUtc(System.currentTimeMillis());
+                unposted.description = "حركة غير مرحلة يجب استبعادها";
+                unposted.referenceType = "BALANCE_DRAFT";
+                unposted.referenceId = "balance-draft";
+                unposted.totalDebit = 500;
+                unposted.totalCredit = 500;
+                unposted.isPosted = false;
+                database.accountDao().insertJournalEntry(unposted);
+                database.accountDao().insertJournalLines(Collections.singletonList(
+                        AccountingAccounts.line(unposted.entryId, customerYer,
+                                customer.partnerId, 500, 0)));
+            });
+
+            PartnerBalanceService service = new PartnerBalanceService(database);
+            java.util.Map<String, Long> customerBalances =
+                    service.getPostedBalances(customer.partnerId);
+            java.util.Map<String, Long> supplierBalances =
+                    service.getPostedBalances(supplier.partnerId);
+            assertEquals(Long.valueOf(100), customerBalances.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(25), customerBalances.get(MoneyCurrency.SAR));
+            assertEquals(Long.valueOf(150), supplierBalances.get(MoneyCurrency.YER));
+            assertEquals(140L, service.previewAfter(customer.partnerId,
+                    MoneyCurrency.YER, 40, 0));
+            assertEquals(120L, service.previewAfter(supplier.partnerId,
+                    MoneyCurrency.YER, 30, 0));
+            assertEquals("عليه (مدين)", PartnerBalanceService.balanceLabel(
+                    BusinessPartner.TYPE_CUSTOMER, 100));
+            assertEquals("له (دائن)", PartnerBalanceService.balanceLabel(
+                    BusinessPartner.TYPE_SUPPLIER, 100));
         } finally {
             database.close();
         }

@@ -30,22 +30,67 @@ public final class SaleService {
                             String customerName, String currencyCode, String idempotencyKey) {
         return postSaleInternal(java.util.Collections.singletonList(
                         new SaleLine(itemId, quantity)), 0, customerName, currencyCode,
-                idempotencyKey, !onCredit);
+                idempotencyKey, !onCredit, null);
     }
 
     public Invoice postSale(List<SaleLine> lines, long paid, String customerName,
                             String currencyCode, String idempotencyKey) {
-        return postSaleInternal(lines, paid, customerName, currencyCode, idempotencyKey, false);
+        return postSaleInternal(lines, paid, customerName, currencyCode, idempotencyKey, false, null);
     }
 
     public Invoice postSaleFullyPaid(List<SaleLine> lines, String currencyCode,
                                      String idempotencyKey) {
-        return postSaleInternal(lines, 0, null, currencyCode, idempotencyKey, true);
+        return postSaleInternal(lines, 0, null, currencyCode, idempotencyKey, true, null);
+    }
+
+    /** Read-only preflight used by the checkout UI; posting revalidates stock inside its transaction. */
+    public long previewSaleTotal(List<SaleLine> lines, String currencyCode) {
+        MoneyCurrency.requireSupported(currencyCode);
+        if (lines == null || lines.isEmpty()) {
+            throw new IllegalArgumentException("أضف صنفاً واحداً على الأقل");
+        }
+        Map<String, Long> requestedByItem = new HashMap<>();
+        long total = 0;
+        for (SaleLine line : lines) {
+            if (line == null || line.itemId == null || line.quantityScaled <= 0) {
+                throw new IllegalArgumentException("سطر البيع غير صالح");
+            }
+            InventoryItem item = database.inventoryDao().getItem(line.itemId);
+            if (item == null || !item.isActive || !currencyCode.equals(item.currencyCode)
+                    || item.sellingPrice <= 0 || item.purchasePriceAverage < 0) {
+                throw new IllegalArgumentException("الصنف غير نشط أو سعره أو عملته غير صالحة");
+            }
+            long factor = ItemQuantity.factorFor(database, item, line.selectedUnitId);
+            long baseQuantity = QuantityMath.convertToBase(line.quantityScaled, factor);
+            requestedByItem.put(item.itemId, Math.addExact(
+                    requestedByItem.containsKey(item.itemId) ? requestedByItem.get(item.itemId) : 0L,
+                    baseQuantity));
+            total = FinancialMath.add(total,
+                    QuantityMath.moneyForQuantity(item.sellingPrice, baseQuantity));
+        }
+        for (Map.Entry<String, Long> request : requestedByItem.entrySet()) {
+            InventoryItem item = database.inventoryDao().getItem(request.getKey());
+            if (item == null || !item.isActive || item.quantityScaled < request.getValue()) {
+                throw new IllegalStateException("المخزون المتاح لا يكفي للصنف "
+                        + (item == null ? request.getKey() : item.itemName));
+            }
+        }
+        return total;
+    }
+
+    /** Posts a cash sale with an explicit tender and separately referenced change movement. */
+    public Invoice postSaleWithCashTender(List<SaleLine> lines, long cashTendered,
+                                          String currencyCode, String idempotencyKey) {
+        if (cashTendered <= 0) {
+            throw new IllegalArgumentException("المبلغ النقدي المستلم يجب أن يكون موجباً");
+        }
+        return postSaleInternal(lines, 0, null, currencyCode, idempotencyKey,
+                true, cashTendered);
     }
 
     private Invoice postSaleInternal(List<SaleLine> lines, long paid, String customerName,
                                      String currencyCode, String idempotencyKey,
-                                     boolean payFullAmount) {
+                                     boolean payFullAmount, Long cashTendered) {
         AppUser actor = SessionManager.require(database, SessionManager.Permission.POST_SALE);
         MoneyCurrency.requireSupported(currencyCode);
         if (lines == null || lines.isEmpty() || paid < 0
@@ -55,7 +100,7 @@ public final class SaleService {
         List<SaleLine> requestedLines = new ArrayList<>(lines);
         String normalizedCustomer = customerName == null ? "" : customerName.trim();
         String fingerprint = fingerprint(requestedLines, paid, payFullAmount,
-                normalizedCustomer, currencyCode);
+                normalizedCustomer, currencyCode) + (cashTendered == null ? "" : "|CASH_TENDER:" + cashTendered);
         Invoice[] result = new Invoice[1];
 
         database.runInTransaction(() -> {
@@ -121,7 +166,18 @@ public final class SaleService {
                 }
             }
 
+            long cashChange = 0;
             long amountPaid = payFullAmount ? total : paid;
+            if (cashTendered != null) {
+                if (cashTendered < total) {
+                    throw new IllegalArgumentException("المبلغ النقدي المستلم أقل من إجمالي الفاتورة");
+                }
+                cashChange = Math.subtractExact(cashTendered, total);
+                amountPaid = total;
+                if (cashChange > database.erpDao().getCashBalance(currencyCode)) {
+                    throw new IllegalStateException("رصيد الصندوق غير كافٍ لإرجاع الباقي للعميل");
+                }
+            }
             if (amountPaid > total) {
                 throw new IllegalArgumentException("المبلغ المدفوع يتجاوز إجمالي البيع");
             }
@@ -266,14 +322,35 @@ public final class SaleService {
                 payment.createdAt = timestamp;
                 database.erpDao().insertPayment(payment);
 
-                CashMovement cashMovement = new CashMovement();
-                cashMovement.movementId = UUID.randomUUID().toString();
-                cashMovement.cashBoxId = cashBox.cashBoxId;
-                cashMovement.referenceType = "SALE";
-                cashMovement.referenceId = invoiceId;
-                cashMovement.amount = amountPaid;
-                cashMovement.createdAt = timestamp;
-                database.erpDao().insertCashMovement(cashMovement);
+                if (cashTendered == null) {
+                    CashMovement cashMovement = new CashMovement();
+                    cashMovement.movementId = UUID.randomUUID().toString();
+                    cashMovement.cashBoxId = cashBox.cashBoxId;
+                    cashMovement.referenceType = "SALE";
+                    cashMovement.referenceId = invoiceId;
+                    cashMovement.amount = amountPaid;
+                    cashMovement.createdAt = timestamp;
+                    database.erpDao().insertCashMovement(cashMovement);
+                } else {
+                    CashMovement tenderMovement = new CashMovement();
+                    tenderMovement.movementId = UUID.randomUUID().toString();
+                    tenderMovement.cashBoxId = cashBox.cashBoxId;
+                    tenderMovement.referenceType = "SALE_TENDER";
+                    tenderMovement.referenceId = invoiceId;
+                    tenderMovement.amount = cashTendered;
+                    tenderMovement.createdAt = timestamp;
+                    database.erpDao().insertCashMovement(tenderMovement);
+                    if (cashChange > 0) {
+                        CashMovement changeMovement = new CashMovement();
+                        changeMovement.movementId = UUID.randomUUID().toString();
+                        changeMovement.cashBoxId = cashBox.cashBoxId;
+                        changeMovement.referenceType = "SALE_CHANGE";
+                        changeMovement.referenceId = invoiceId;
+                        changeMovement.amount = -cashChange;
+                        changeMovement.createdAt = timestamp;
+                        database.erpDao().insertCashMovement(changeMovement);
+                    }
+                }
             }
 
             AccountingAccounts.audit(database, actor.userId, "POST", "INVOICE",
