@@ -94,8 +94,8 @@ public final class FinancialStatementService {
             } else if (!total.accountType.equals(line.accountType)) {
                 throw new IllegalArgumentException("تصنيف الحساب غير متسق داخل الفترة");
             }
-            total.totalDebit = Math.addExact(total.totalDebit, line.debit);
-            total.totalCredit = Math.addExact(total.totalCredit, line.credit);
+            total.totalDebit = FinancialMath.add(total.totalDebit, line.debit);
+            total.totalCredit = FinancialMath.add(total.totalCredit, line.credit);
         }
         return build(new ArrayList<>(totals.values()));
     }
