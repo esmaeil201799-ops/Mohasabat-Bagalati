@@ -68,10 +68,20 @@ public final class ExpiryAlertService {
                 result.add(item);
             }
         }
-        Collections.sort(result, Comparator
-                .comparingLong((InventoryItem item) -> parseExpiryEpochDay(item.expiryDate))
-                .thenComparing(item -> item.itemName == null ? "" : item.itemName,
-                        String.CASE_INSENSITIVE_ORDER));
+        // Avoid Comparator factory methods added in API 24; minSdk is 23.
+        Collections.sort(result, new Comparator<InventoryItem>() {
+            @Override
+            public int compare(InventoryItem left, InventoryItem right) {
+                int byExpiry = Long.compare(parseExpiryEpochDay(left.expiryDate),
+                        parseExpiryEpochDay(right.expiryDate));
+                if (byExpiry != 0) {
+                    return byExpiry;
+                }
+                String leftName = left.itemName == null ? "" : left.itemName;
+                String rightName = right.itemName == null ? "" : right.itemName;
+                return String.CASE_INSENSITIVE_ORDER.compare(leftName, rightName);
+            }
+        });
         return Collections.unmodifiableList(result);
     }
 
