@@ -83,15 +83,20 @@ public class AccountingWebViewBridgeTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
-            JSONObject numericString = new JSONObject(bridge.openShift(
-                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":\\"100\\","
-                            + "\\"idempotencyKey\\":\\"123e4567-e89b-12d3-a456-426614174000\\"}"));
+
+            JSONObject numericStringPayload = new JSONObject();
+            numericStringPayload.put("cashBoxId", "cash-1");
+            numericStringPayload.put("openingCash", "100");
+            numericStringPayload.put("idempotencyKey", "123e4567-e89b-12d3-a456-426614174000");
+            JSONObject numericString = new JSONObject(bridge.openShift(numericStringPayload.toString()));
             assertFalse(numericString.getBoolean("ok"));
             assertEquals("INVALID_INPUT", numericString.getString("errorCode"));
 
-            JSONObject invalidKey = new JSONObject(bridge.openShift(
-                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":100,"
-                            + "\\"idempotencyKey\\":\\"not-a-uuid\\"}"));
+            JSONObject invalidKeyPayload = new JSONObject();
+            invalidKeyPayload.put("cashBoxId", "cash-1");
+            invalidKeyPayload.put("openingCash", 100);
+            invalidKeyPayload.put("idempotencyKey", "not-a-uuid");
+            JSONObject invalidKey = new JSONObject(bridge.openShift(invalidKeyPayload.toString()));
             assertFalse(invalidKey.getBoolean("ok"));
             assertEquals("INVALID_INPUT", invalidKey.getString("errorCode"));
         } finally {
