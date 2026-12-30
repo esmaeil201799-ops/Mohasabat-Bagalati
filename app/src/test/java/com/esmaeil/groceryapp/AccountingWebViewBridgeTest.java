@@ -2,6 +2,9 @@ package com.esmaeil.groceryapp;
 
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -9,6 +12,8 @@ import java.util.concurrent.Executors;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
 public class AccountingWebViewBridgeTest {
     @Test
     public void reverseReturnRejectsBlankInputsWithStandardEnvelope() throws Exception {
