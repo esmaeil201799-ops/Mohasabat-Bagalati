@@ -31,11 +31,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         LegacyRecord.class,
         ItemBarcode.class,
         ReturnReversal.class
-}, version = 12, exportSchema = true)
+}, version = 13, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 12;
+    public static final int SCHEMA_VERSION = 13;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
@@ -51,7 +51,7 @@ public abstract class AppDatabase extends RoomDatabase {
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
                         MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                        MIGRATION_11_12)
+                        MIGRATION_11_12, MIGRATION_12_13)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -450,6 +450,20 @@ public abstract class AppDatabase extends RoomDatabase {
             database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
                     + "index_return_reversals_idempotencyKey "
                     + "ON return_reversals(idempotencyKey)");
+        }
+    };
+
+    public static final Migration MIGRATION_12_13 = new Migration(12, 13) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE cash_movements ADD COLUMN shiftId TEXT "
+                    + "REFERENCES work_shifts(shiftId) ON UPDATE NO ACTION ON DELETE RESTRICT");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_cash_movements_shiftId "
+                    + "ON cash_movements(shiftId)");
+            database.execSQL("ALTER TABLE journal_entries ADD COLUMN shiftId TEXT "
+                    + "REFERENCES work_shifts(shiftId) ON UPDATE NO ACTION ON DELETE RESTRICT");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_shiftId "
+                    + "ON journal_entries(shiftId)");
         }
     };
 

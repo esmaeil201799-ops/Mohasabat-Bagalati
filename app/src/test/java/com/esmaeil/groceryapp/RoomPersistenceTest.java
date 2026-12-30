@@ -1854,6 +1854,96 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void migrationTwelveToThirteenAddsNullableShiftLinksAndPreservesHistoricalRows()
+            throws IOException {
+        createVersionTwelveDatabase();
+        SQLiteDatabase versionTwelve = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        versionTwelve.execSQL("INSERT INTO app_users "
+                + "(userId, username, role, isActive, createdAt) "
+                + "VALUES ('migration-12-user', 'migration-12-user', 'OWNER', 1, 100)");
+        versionTwelve.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) "
+                + "VALUES ('migration-12-cash', 'Migration cash', 'YER', 1, 100)");
+        versionTwelve.execSQL("INSERT INTO work_shifts "
+                + "(shiftId, userId, cashBoxId, openedAt, openingCash, status) "
+                + "VALUES ('migration-12-shift', 'migration-12-user', "
+                + "'migration-12-cash', 100, 500, 'OPEN')");
+        versionTwelve.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt) "
+                + "VALUES ('migration-12-cash-movement', 'migration-12-cash', "
+                + "'LEGACY', 'legacy-cash-reference', 125, 110)");
+        versionTwelve.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted) "
+                + "VALUES ('migration-12-journal', '2026-12-30', 'Legacy journal', "
+                + "'LEGACY', 'legacy-journal-reference', 'LEGACY', 'legacy-source', "
+                + "'LEGACY-12', 125, 125, 0)");
+        versionTwelve.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            try (Cursor cashRow = database.query(
+                    "SELECT amount, referenceId, shiftId FROM cash_movements "
+                            + "WHERE movementId = 'migration-12-cash-movement'")) {
+                assertTrue(cashRow.moveToFirst());
+                assertEquals(125L, cashRow.getLong(0));
+                assertEquals("legacy-cash-reference", cashRow.getString(1));
+                assertNull(cashRow.getString(2));
+            }
+            try (Cursor journalRow = database.query(
+                    "SELECT totalDebit, referenceNumber, shiftId FROM journal_entries "
+                            + "WHERE entryId = 'migration-12-journal'")) {
+                assertTrue(journalRow.moveToFirst());
+                assertEquals(125L, journalRow.getLong(0));
+                assertEquals("LEGACY-12", journalRow.getString(1));
+                assertNull(journalRow.getString(2));
+            }
+
+            database.execSQL("INSERT INTO cash_movements "
+                    + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                    + "VALUES ('migration-13-cash-valid', 'migration-12-cash', "
+                    + "'SHIFT_TEST', 'valid-cash', 10, 120, 'migration-12-shift')");
+            database.execSQL("INSERT INTO journal_entries "
+                    + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                    + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                    + "VALUES ('migration-13-journal-valid', '2026-12-30', 'Shift journal', "
+                    + "'SHIFT_TEST', 'valid-journal', 'SHIFT_TEST', 'valid-source', "
+                    + "'SHIFT-13', 10, 10, 0, 'migration-12-shift')");
+
+            boolean cashForeignKeyRejected = false;
+            try {
+                database.execSQL("INSERT INTO cash_movements "
+                        + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                        + "VALUES ('migration-13-cash-invalid', 'migration-12-cash', "
+                        + "'SHIFT_TEST', 'invalid-cash', 1, 130, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                cashForeignKeyRejected = true;
+            }
+            assertTrue(cashForeignKeyRejected);
+
+            boolean journalForeignKeyRejected = false;
+            try {
+                database.execSQL("INSERT INTO journal_entries "
+                        + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                        + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                        + "VALUES ('migration-13-journal-invalid', '2026-12-30', 'Invalid shift', "
+                        + "'SHIFT_TEST', 'invalid-journal', 'SHIFT_TEST', 'invalid-source', "
+                        + "'SHIFT-BAD', 1, 1, 0, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                journalForeignKeyRejected = true;
+            }
+            assertTrue(journalForeignKeyRejected);
+            assertEquals(2, countRows(migrated, "cash_movements"));
+            assertEquals(2, countRows(migrated, "journal_entries"));
+        } finally {
+            migrated.close();
+        }
+    }
+
     private AppDatabase openDatabase() {
         return AppDatabase.open(context, TEST_DATABASE);
     }
@@ -3023,6 +3113,62 @@ public class RoomPersistenceTest {
         } finally {
             database.close();
         }
+    }
+
+    private void createVersionTwelveDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 12) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream(
+                                "com.esmaeil.groceryapp.AppDatabase/12.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 12 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) {
+                        schemaBytes.write(buffer, 0, read);
+                    }
+                    JSONObject exported = new JSONObject(
+                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index)
+                                .optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int indexInEntity = 0; indexInEntity < indices.length();
+                             indexInEntity++) {
+                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index)
+                                            .getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setupQueries.length(); index++) {
+                        database.execSQL(setupQueries.getString(index));
+                    }
+                } catch (IOException | org.json.JSONException exception) {
+                    throw new IllegalStateException("Could not create exported Room v12 schema",
+                            exception);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy test database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
     }
 
 }
