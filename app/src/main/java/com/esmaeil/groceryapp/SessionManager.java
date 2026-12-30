@@ -20,6 +20,7 @@ final class SessionManager {
         SETTLEMENT_DISCOUNT,
         MANAGE_SETTLEMENT_DISCOUNT,
         MANAGE_ACCOUNTING,
+        MANAGE_WORK_SHIFT,
         APPROVE_BELOW_COST_SALE
     }
 
@@ -105,13 +106,15 @@ final class SessionManager {
                     || permission == Permission.VIEW_FINANCIAL_REPORTS;
         }
         if (AppUser.ROLE_SALES.equals(role)) {
-            return permission == Permission.POST_SALE;
+            return permission == Permission.POST_SALE
+                    || permission == Permission.MANAGE_WORK_SHIFT;
         }
         if (AppUser.ROLE_INVENTORY.equals(role)) {
             return permission == Permission.MANAGE_INVENTORY;
         }
         return AppUser.ROLE_CASHIER.equals(role)
                 && (permission == Permission.POST_SALE
-                || permission == Permission.RECEIVE_PAYMENT);
+                || permission == Permission.RECEIVE_PAYMENT
+                || permission == Permission.MANAGE_WORK_SHIFT);
     }
 }

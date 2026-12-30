@@ -20,7 +20,7 @@ sale_service = (java_root / 'com/esmaeil/groceryapp/SaleService.java').read_text
 assert 'Room.databaseBuilder' in database, 'Room database builder missing'
 assert 'AppDatabase.open' in main_activity, 'Main activity is not connected to Room'
 assert 'fallbackToDestructiveMigration' not in database, 'destructive migration fallback is forbidden'
-assert 'version = 12' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database, 'Room schema 12 migration chain missing'
+assert 'version = 13' in database and 'SCHEMA_VERSION = 13' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database and 'MIGRATION_12_13' in database, 'Room schema 13 migration chain missing'
 assert 'database.runInTransaction' in sale_service, 'sales are not posted transactionally'
 assert 'import android.database.sqlite.SQLiteOpenHelper' not in java_sources
 assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources
@@ -34,6 +34,7 @@ assert 'appassets.androidplatform.net' in webview_activity, 'trusted local asset
 room_test = (root / 'app/src/test/java/com/esmaeil/groceryapp/RoomPersistenceTest.java')
 assert room_test.is_file(), 'Room persistence tests missing'
 room_test_source = room_test.read_text(encoding='utf-8')
+assert 'migrationTwelveToThirteenAddsNullableShiftLinksAndPreservesHistoricalRows' in room_test_source, 'Room 12-to-13 migration coverage missing'
 assert 'inventoryAndPartnersSurviveDatabaseCloseAndReopen' in room_test_source
 assert 'migrationFromVersionFourPreservesInventoryAndJournalData' in room_test_source
 for test_name in ('migrationFromVersionSixAddsLogicalDeleteWithoutChangingExistingRows',

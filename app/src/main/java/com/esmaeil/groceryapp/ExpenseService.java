@@ -42,6 +42,8 @@ public final class ExpenseService {
                     "system-operating-expenses", "مصروفات تشغيلية", "EXPENSE", currencyCode);
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "مصروف " + normalizedDescription, "EXPENSE", idempotencyKey, amount);
+            entry.shiftId = WorkShiftService.findOpenShiftId(
+                    database, actor.userId, cashBox.cashBoxId);
             String entryId = entry.entryId;
             Expense expense = new Expense();
             expense.expenseId = UUID.randomUUID().toString();
@@ -57,6 +59,7 @@ public final class ExpenseService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = cashBox.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = "EXPENSE";
             movement.referenceId = expense.expenseId;
             movement.amount = -amount;

@@ -990,6 +990,11 @@ public class RoomPersistenceTest {
                     .getItem("purchase-payment-item").purchasePriceAverage);
             assertBalancedJournal(database, purchase.journalEntryId);
 
+            CashBox paymentCashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift paymentShift = new WorkShiftService(database).openShift(
+                    paymentCashBox.cashBoxId, database.erpDao().getCashBoxBalance(paymentCashBox.cashBoxId));
+
             PaymentService paymentServiceForPreview = new PaymentService(database);
             assertEquals(40L, paymentServiceForPreview.previewPartnerBalanceAfterInvoicePayment(
                     purchase.invoiceId, 50));
@@ -1000,6 +1005,10 @@ public class RoomPersistenceTest {
                             purchase.invoiceId, 50, "supplier-payment-once").paymentId);
             assertEquals(80L, database.erpDao().getInvoice(purchase.invoiceId).paid);
             assertEquals(920L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(supplierPayment.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "SUPPLIER_PAYMENT", supplierPayment.paymentId).shiftId);
             assertBalancedJournal(database, supplierPayment.journalEntryId);
 
             Invoice creditSale = new SaleService(database).postSale(
@@ -1010,6 +1019,10 @@ public class RoomPersistenceTest {
                     creditSale.invoiceId, 25, "customer-receipt-once");
             assertEquals(25L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals(945L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(receipt.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "RECEIPT", receipt.paymentId).shiftId);
             assertBalancedJournal(database, receipt.journalEntryId);
 
             PaymentService paymentService = new PaymentService(database);
@@ -1018,6 +1031,10 @@ public class RoomPersistenceTest {
             assertEquals("REVERSAL_OUT", reversedSupplierPayment.direction);
             assertEquals(30L, database.erpDao().getInvoice(purchase.invoiceId).paid);
             assertEquals(995L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(reversedSupplierPayment.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversedSupplierPayment.paymentId).shiftId);
             assertBalancedJournal(database, reversedSupplierPayment.journalEntryId);
             assertEquals(reversedSupplierPayment.paymentId,
                     paymentService.reversePayment(supplierPayment.paymentId,
@@ -1029,6 +1046,10 @@ public class RoomPersistenceTest {
             assertEquals(0L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals("UNPAID", database.erpDao().getInvoice(creditSale.invoiceId).paymentStatus);
             assertEquals(970L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(reversedReceipt.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversedReceipt.paymentId).shiftId);
             assertBalancedJournal(database, reversedReceipt.journalEntryId);
         } finally {
             database.close();
@@ -1082,6 +1103,9 @@ public class RoomPersistenceTest {
             establishOwner(database);
             new CashOpeningService(database).postOpeningCash(
                     100, MoneyCurrency.YER, "cash-tender-opening");
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(cashBox.cashBoxId, 100);
             insertInventoryItem(database, "cash-tender-item", 5, 10, 50);
 
             Invoice sale = new SaleService(database).postSaleWithCashTender(
@@ -1099,6 +1123,10 @@ public class RoomPersistenceTest {
             assertNotNull(change);
             assertEquals(70L, tender.amount);
             assertEquals(-20L, change.amount);
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(sale.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, tender.shiftId);
+            assertEquals(shift.shiftId, change.shiftId);
             assertEquals(0L, tender.amount + change.amount - sale.total);
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
             assertEquals(4_000_000L, database.inventoryDao().getItem("cash-tender-item").quantityScaled);
@@ -1465,6 +1493,137 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void sevenAccountingServicesAttachTheirCashOperationsToTheActiveShift() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    10_000, MoneyCurrency.YER, "shift-services-opening-cash");
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(
+                    cashBox.cashBoxId, 10_000);
+
+            insertInventoryItem(database, "shift-sale-item", 2, 10, 100);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine("shift-sale-item", 1)),
+                    MoneyCurrency.YER, "shift-services-sale");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(sale.journalEntryId).shiftId);
+
+            insertInventoryItem(database, "shift-purchase-item", 0, 0, 100);
+            BusinessPartner supplier = createPartner(
+                    database, "shift-services-supplier", BusinessPartner.TYPE_SUPPLIER);
+            Invoice purchase = new PurchaseService(database).postPurchase(
+                    supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(
+                            "shift-purchase-item", 2, 50)),
+                    0, 0, MoneyCurrency.YER, "shift-services-purchase");
+            assertNull(database.accountDao().getJournalEntry(purchase.journalEntryId).shiftId);
+
+            Payment payment = new PaymentService(database).postSupplierPayment(
+                    purchase.invoiceId, 50, "shift-services-payment");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(payment.journalEntryId).shiftId);
+
+            InvoiceLine saleLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(
+                    sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            saleLine.lineId, 1, true)),
+                    "shift-services-return");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(returned.journalEntryId).shiftId);
+
+            Invoice reversal = new ReturnReversalService(database).reverse(
+                    returned.invoiceId, "اختبار ربط الوردية", "shift-services-return-reversal");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(reversal.journalEntryId).shiftId);
+
+            Expense expense = new ExpenseService(database).postExpense(
+                    "مصروف اختبار الوردية", 25, MoneyCurrency.YER, "shift-services-expense");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(expense.journalEntryId).shiftId);
+
+            OwnerWithdrawal withdrawal = new OwnerWithdrawalService(database).withdrawCash(
+                    25, MoneyCurrency.YER, "shift-services-withdrawal");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(withdrawal.journalEntryId).shiftId);
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void commonShiftIdRequiresEveryCashMovementToShareOneShift() {
+        assertEquals("shift-one",
+                WorkShiftService.resolveCommonShiftId("shift-one", "shift-one", "shift-one"));
+        assertNull(WorkShiftService.resolveCommonShiftId("shift-one", "shift-two"));
+        assertNull(WorkShiftService.resolveCommonShiftId("shift-one", null));
+        assertNull(WorkShiftService.resolveCommonShiftId());
+    }
+
+    @Test
+    public void workShiftOpenAndCloseIdempotencyAreStoredInsideTheirTransactions() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShiftService service = new WorkShiftService(database);
+            String openKey = "123e4567-e89b-12d3-a456-426614174001";
+            String openFingerprint = "cashBoxId=" + cashBox.cashBoxId + ";openingCash=500";
+            WorkShift first = service.openShift(
+                    cashBox.cashBoxId, 500, openKey, openFingerprint);
+            WorkShift retry = service.openShift(
+                    cashBox.cashBoxId, 500, openKey, openFingerprint);
+            assertEquals(first.shiftId, retry.shiftId);
+            boolean openConflict = false;
+            try {
+                service.openShift(cashBox.cashBoxId, 501, openKey,
+                        "cashBoxId=" + cashBox.cashBoxId + ";openingCash=501");
+            } catch (IllegalStateException expected) {
+                openConflict = true;
+            }
+            assertTrue(openConflict);
+
+            String movementKey = "cash-movement-idempotency-001";
+            CashMovement movement = service.recordCashMovement(
+                    first.shiftId, "TEST", "movement-ref-1", 50, movementKey);
+            CashMovement movementRetry = service.recordCashMovement(
+                    first.shiftId, "TEST", "movement-ref-1", 50, movementKey);
+            assertEquals(movement.movementId, movementRetry.movementId);
+            boolean movementConflict = false;
+            try {
+                service.recordCashMovement(
+                        first.shiftId, "TEST", "movement-ref-1", 51, movementKey);
+            } catch (WorkShiftService.IdempotencyConflictException expected) {
+                movementConflict = true;
+            }
+            assertTrue(movementConflict);
+
+            String closeKey = "123e4567-e89b-12d3-a456-426614174002";
+            String closeFingerprint = "shiftId=" + first.shiftId + ";actualCash=550";
+            WorkShift closed = service.closeShift(first.shiftId, 550, closeKey, closeFingerprint);
+            WorkShift closeRetry = service.closeShift(
+                    first.shiftId, 550, closeKey, closeFingerprint);
+            assertEquals("CLOSED", closed.status);
+            assertEquals(closed.shiftId, closeRetry.shiftId);
+            boolean closeConflict = false;
+            try {
+                service.closeShift(first.shiftId, 551, closeKey,
+                        "shiftId=" + first.shiftId + ";actualCash=551");
+            } catch (WorkShiftService.IdempotencyConflictException expected) {
+                closeConflict = true;
+            }
+            assertTrue(closeConflict);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void operatingExpensesAndOwnerWithdrawalsRemainDistinct() {
         AppDatabase database = openDatabase();
         try {
@@ -1722,57 +1881,31 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals() {
-        context.deleteDatabase(MIGRATION_DATABASE);
-        AppDatabase seed = AppDatabase.open(context, MIGRATION_DATABASE);
-        try {
-            InventoryItem item = new InventoryItem();
-            item.itemId = "migration-11-stock";
-            item.itemName = "Legacy stock";
-            item.quantity = 7;
-            item.quantityScaled = 7_000_000L;
-            item.purchasePriceAverage = 23;
-            item.sellingPrice = 30;
-            seed.inventoryDao().insertItem(item);
-
-            StockMovement movement = new StockMovement();
-            movement.movementId = "migration-11-movement";
-            movement.itemId = item.itemId;
-            movement.referenceId = "legacy-reference";
-            movement.movementType = "LEGACY";
-            movement.quantityChange = 2;
-            movement.quantityChangeScaled = 2_000_000L;
-            movement.costAtTheTime = 23;
-            movement.currencyCode = MoneyCurrency.YER;
-            movement.date = "2026-12-28";
-            seed.inventoryDao().insertMovement(movement);
-
-            Invoice original = new Invoice();
-            original.invoiceId = "migration-11-original-return";
-            original.idempotencyKey = "migration-11-original-key";
-            original.requestFingerprint = "migration-11-original";
-            original.type = "SALE_RETURN";
-            original.issuedAt = 100;
-            original.currencyCode = MoneyCurrency.YER;
-            original.status = "POSTED";
-            seed.erpDao().insertInvoice(original);
-
-            Invoice reversalInvoice = new Invoice();
-            reversalInvoice.invoiceId = "migration-11-reversal-invoice";
-            reversalInvoice.idempotencyKey = "migration-11-reversal-key";
-            reversalInvoice.requestFingerprint = "migration-11-reversal";
-            reversalInvoice.type = "SALE_RETURN_REVERSAL";
-            reversalInvoice.issuedAt = 101;
-            reversalInvoice.currencyCode = MoneyCurrency.YER;
-            reversalInvoice.status = "POSTED";
-            seed.erpDao().insertInvoice(reversalInvoice);
-        } finally {
-            seed.close();
-        }
-
+    public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals()
+            throws IOException {
+        createVersionTwelveDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
                 context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
                 SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO inventory_items "
+                + "(itemId, itemName, quantity, quantityScaled, purchasePriceAverage, "
+                + "sellingPrice, minStockAlert) "
+                + "VALUES ('migration-11-stock', 'Legacy stock', 7, 7000000, 23, 30, 0)");
+        legacy.execSQL("INSERT INTO stock_movements "
+                + "(movementId, itemId, referenceId, movementType, quantityChange, "
+                + "quantityChangeScaled, costAtTheTime, currencyCode, date) "
+                + "VALUES ('migration-11-movement', 'migration-11-stock', "
+                + "'legacy-reference', 'LEGACY', 2, 2000000, 23, 'YER', '2026-12-28')");
+        legacy.execSQL("INSERT INTO invoices "
+                + "(invoiceId, idempotencyKey, requestFingerprint, type, issuedAt, "
+                + "subtotal, discount, total, paid, status) VALUES "
+                + "('migration-11-original-return', 'migration-11-original-key', "
+                + "'migration-11-original', 'SALE_RETURN', 100, 0, 0, 0, 0, 'POSTED')");
+        legacy.execSQL("INSERT INTO invoices "
+                + "(invoiceId, idempotencyKey, requestFingerprint, type, issuedAt, "
+                + "subtotal, discount, total, paid, status) VALUES "
+                + "('migration-11-reversal-invoice', 'migration-11-reversal-key', "
+                + "'migration-11-reversal', 'SALE_RETURN_REVERSAL', 101, 0, 0, 0, 0, 'POSTED')");
         try {
             legacy.execSQL("DROP TABLE return_reversals");
             legacy.execSQL("DROP INDEX index_journal_entries_sourceType");
@@ -1849,6 +1982,96 @@ public class RoomPersistenceTest {
             }
             assertTrue(duplicateRejected);
             assertEquals(1, countRows(migrated, "return_reversals"));
+        } finally {
+            migrated.close();
+        }
+    }
+
+    @Test
+    public void migrationTwelveToThirteenAddsNullableShiftLinksAndPreservesHistoricalRows()
+            throws IOException {
+        createVersionTwelveDatabase();
+        SQLiteDatabase versionTwelve = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        versionTwelve.execSQL("INSERT INTO app_users "
+                + "(userId, username, role, isActive, createdAt) "
+                + "VALUES ('migration-12-user', 'migration-12-user', 'OWNER', 1, 100)");
+        versionTwelve.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) "
+                + "VALUES ('migration-12-cash', 'Migration cash', 'YER', 1, 100)");
+        versionTwelve.execSQL("INSERT INTO work_shifts "
+                + "(shiftId, userId, cashBoxId, openedAt, openingCash, status) "
+                + "VALUES ('migration-12-shift', 'migration-12-user', "
+                + "'migration-12-cash', 100, 500, 'OPEN')");
+        versionTwelve.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt) "
+                + "VALUES ('migration-12-cash-movement', 'migration-12-cash', "
+                + "'LEGACY', 'legacy-cash-reference', 125, 110)");
+        versionTwelve.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted) "
+                + "VALUES ('migration-12-journal', '2026-12-30', 'Legacy journal', "
+                + "'LEGACY', 'legacy-journal-reference', 'LEGACY', 'legacy-source', "
+                + "'LEGACY-12', 125, 125, 0)");
+        versionTwelve.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            try (Cursor cashRow = database.query(
+                    "SELECT amount, referenceId, shiftId FROM cash_movements "
+                            + "WHERE movementId = 'migration-12-cash-movement'")) {
+                assertTrue(cashRow.moveToFirst());
+                assertEquals(125L, cashRow.getLong(0));
+                assertEquals("legacy-cash-reference", cashRow.getString(1));
+                assertNull(cashRow.getString(2));
+            }
+            try (Cursor journalRow = database.query(
+                    "SELECT totalDebit, referenceNumber, shiftId FROM journal_entries "
+                            + "WHERE entryId = 'migration-12-journal'")) {
+                assertTrue(journalRow.moveToFirst());
+                assertEquals(125L, journalRow.getLong(0));
+                assertEquals("LEGACY-12", journalRow.getString(1));
+                assertNull(journalRow.getString(2));
+            }
+
+            database.execSQL("INSERT INTO cash_movements "
+                    + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                    + "VALUES ('migration-13-cash-valid', 'migration-12-cash', "
+                    + "'SHIFT_TEST', 'valid-cash', 10, 120, 'migration-12-shift')");
+            database.execSQL("INSERT INTO journal_entries "
+                    + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                    + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                    + "VALUES ('migration-13-journal-valid', '2026-12-30', 'Shift journal', "
+                    + "'SHIFT_TEST', 'valid-journal', 'SHIFT_TEST', 'valid-source', "
+                    + "'SHIFT-13', 10, 10, 0, 'migration-12-shift')");
+
+            boolean cashForeignKeyRejected = false;
+            try {
+                database.execSQL("INSERT INTO cash_movements "
+                        + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                        + "VALUES ('migration-13-cash-invalid', 'migration-12-cash', "
+                        + "'SHIFT_TEST', 'invalid-cash', 1, 130, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                cashForeignKeyRejected = true;
+            }
+            assertTrue(cashForeignKeyRejected);
+
+            boolean journalForeignKeyRejected = false;
+            try {
+                database.execSQL("INSERT INTO journal_entries "
+                        + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                        + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                        + "VALUES ('migration-13-journal-invalid', '2026-12-30', 'Invalid shift', "
+                        + "'SHIFT_TEST', 'invalid-journal', 'SHIFT_TEST', 'invalid-source', "
+                        + "'SHIFT-BAD', 1, 1, 0, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                journalForeignKeyRejected = true;
+            }
+            assertTrue(journalForeignKeyRejected);
+            assertEquals(2, countRows(migrated, "cash_movements"));
+            assertEquals(2, countRows(migrated, "journal_entries"));
         } finally {
             migrated.close();
         }
@@ -2556,6 +2779,9 @@ public class RoomPersistenceTest {
         AppDatabase database = openDatabase();
         try {
             establishOwner(database);
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(cashBox.cashBoxId, 0);
             BusinessPartner customer = createPartner(database, "multi-allocation-customer",
                     BusinessPartner.TYPE_CUSTOMER);
             Invoice first = new Invoice();
@@ -2592,6 +2818,10 @@ public class RoomPersistenceTest {
             assertEquals(40L, database.erpDao().getInvoice(first.invoiceId).paid);
             assertEquals(60L, database.erpDao().getInvoice(second.invoiceId).paid);
             assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(receipt.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, database.erpDao().getCashMovementByReference(
+                    "RECEIPT", receipt.paymentId).shiftId);
             assertBalancedJournal(database, receipt.journalEntryId);
 
             Payment reversal = service.reversePayment(receipt.paymentId,
@@ -2599,6 +2829,10 @@ public class RoomPersistenceTest {
             assertEquals(0L, database.erpDao().getInvoice(first.invoiceId).paid);
             assertEquals(0L, database.erpDao().getInvoice(second.invoiceId).paid);
             assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(reversal.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversal.paymentId).shiftId);
             assertBalancedJournal(database, reversal.journalEntryId);
             assertEquals(reversal.paymentId, service.reversePayment(receipt.paymentId,
                     "إعادة محاولة عكس").paymentId);
@@ -3023,6 +3257,62 @@ public class RoomPersistenceTest {
         } finally {
             database.close();
         }
+    }
+
+    private void createVersionTwelveDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 12) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream(
+                                "com.esmaeil.groceryapp.AppDatabase/12.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 12 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) {
+                        schemaBytes.write(buffer, 0, read);
+                    }
+                    JSONObject exported = new JSONObject(
+                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index)
+                                .optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int indexInEntity = 0; indexInEntity < indices.length();
+                             indexInEntity++) {
+                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index)
+                                            .getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setupQueries.length(); index++) {
+                        database.execSQL(setupQueries.getString(index));
+                    }
+                } catch (IOException | org.json.JSONException exception) {
+                    throw new IllegalStateException("Could not create exported Room v12 schema",
+                            exception);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy test database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
     }
 
 }

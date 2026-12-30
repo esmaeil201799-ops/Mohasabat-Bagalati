@@ -135,6 +135,8 @@ public final class PaymentService {
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     receipt ? "سند قبض موزع " + idempotencyKey : "سند سداد موزع " + idempotencyKey,
                     receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", idempotencyKey, total);
+            entry.shiftId = WorkShiftService.resolveCommonShiftId(
+                    WorkShiftService.findOpenShiftId(database, actor.userId, cashBox.cashBoxId));
             List<JournalLine> lines = new ArrayList<>();
             lines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
                     receipt ? total : 0, receipt ? 0 : total));
@@ -156,6 +158,7 @@ public final class PaymentService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = cashBox.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = receipt ? "RECEIPT" : "SUPPLIER_PAYMENT";
             movement.referenceId = payment.paymentId;
             movement.amount = receipt ? total : -total;
@@ -381,6 +384,8 @@ public final class PaymentService {
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     receipt ? "سند قبض " + idempotencyKey : "سند سداد " + idempotencyKey,
                     receipt ? "RECEIPT" : "SUPPLIER_PAYMENT", idempotencyKey, settledAmount);
+            entry.shiftId = WorkShiftService.resolveCommonShiftId(
+                    WorkShiftService.findOpenShiftId(database, actor.userId, cashBox.cashBoxId));
             String entryId = entry.entryId;
             java.util.List<JournalLine> postingLines = new java.util.ArrayList<>();
             postingLines.add(AccountingAccounts.line(entryId, cashAccount, null,
@@ -413,6 +418,7 @@ public final class PaymentService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = cashBox.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = receipt ? "RECEIPT" : "SUPPLIER_PAYMENT";
             movement.referenceId = payment.paymentId;
             movement.amount = receipt ? amount : -amount;
@@ -515,6 +521,8 @@ public final class PaymentService {
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "عكس سند " + original.paymentId + " — " + reason.trim(),
                     "PAYMENT_REVERSAL", original.paymentId, originalSettledAmount);
+            entry.shiftId = WorkShiftService.resolveCommonShiftId(
+                    WorkShiftService.findOpenShiftId(database, actor.userId, original.cashBoxId));
             java.util.List<JournalLine> reversalLines = new java.util.ArrayList<>();
             reversalLines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
                     receipt ? 0 : original.amount, receipt ? original.amount : 0));
@@ -546,6 +554,7 @@ public final class PaymentService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = original.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = "PAYMENT_REVERSAL";
             movement.referenceId = reversal.paymentId;
             movement.amount = receipt ? -original.amount : original.amount;
@@ -618,6 +627,8 @@ public final class PaymentService {
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "عكس سند موزع " + original.paymentId + " — " + reason,
                     "PAYMENT_REVERSAL", original.paymentId, original.amount);
+            entry.shiftId = WorkShiftService.resolveCommonShiftId(
+                    WorkShiftService.findOpenShiftId(database, actor.userId, original.cashBoxId));
             List<JournalLine> lines = new ArrayList<>();
             lines.add(AccountingAccounts.line(entry.entryId, cashAccount, null,
                     receipt ? 0 : original.amount, receipt ? original.amount : 0));
@@ -639,6 +650,7 @@ public final class PaymentService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = original.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = "PAYMENT_REVERSAL";
             movement.referenceId = reversal.paymentId;
             movement.amount = receipt ? -original.amount : original.amount;

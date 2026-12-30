@@ -9,6 +9,51 @@ import java.util.List;
 
 @Dao
 public interface ErpDao {
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    long insertWorkShiftIfMissing(WorkShift shift);
+
+    @Query("SELECT * FROM work_shifts WHERE shiftId = :shiftId LIMIT 1")
+    WorkShift getWorkShift(String shiftId);
+
+    @Query("SELECT * FROM work_shifts WHERE userId = :userId AND cashBoxId = :cashBoxId "
+            + "AND status = 'OPEN' ORDER BY openedAt DESC LIMIT 1")
+    WorkShift getOpenWorkShift(String userId, String cashBoxId);
+
+    @Query("SELECT COUNT(*) FROM work_shifts WHERE userId = :userId AND cashBoxId = :cashBoxId "
+            + "AND status = 'OPEN'")
+    int countOpenWorkShifts(String userId, String cashBoxId);
+
+    @Query("UPDATE work_shifts SET closedAt = :closedAt, expectedCash = :expectedCash, "
+            + "actualCash = :actualCash, status = 'CLOSED' "
+            + "WHERE shiftId = :shiftId AND status = 'OPEN'")
+    int closeWorkShiftIfOpen(String shiftId, long closedAt, long expectedCash, long actualCash);
+
+    @Query("SELECT * FROM cash_movements WHERE shiftId = :shiftId ORDER BY createdAt, movementId")
+    List<CashMovement> getCashMovementsForShift(String shiftId);
+
+    @Query("SELECT * FROM journal_entries WHERE shiftId = :shiftId AND isPosted = 1 "
+            + "ORDER BY date, entryId")
+    List<JournalEntry> getPostedJournalEntriesForShift(String shiftId);
+
+    @Query("SELECT referenceType, COALESCE(SUM(amount), 0) AS total "
+            + "FROM cash_movements WHERE shiftId = :shiftId GROUP BY referenceType "
+            + "ORDER BY referenceType")
+    List<ShiftReferenceTotal> getShiftCashTotalsByReferenceType(String shiftId);
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_movements "
+            + "WHERE shiftId = :shiftId AND referenceType = :referenceType")
+    long getShiftCashMovementTotal(String shiftId, String referenceType);
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_movements WHERE shiftId = :shiftId")
+    long getShiftCashMovementBalance(String shiftId);
+
+    @Query("SELECT * FROM cash_movements WHERE movementId = :movementId LIMIT 1")
+    CashMovement getCashMovementByIdempotencyKey(String movementId);
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    long insertCashMovementIfMissing(CashMovement movement);
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertPartner(BusinessPartner partner);
 
