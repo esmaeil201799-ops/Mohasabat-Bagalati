@@ -6,7 +6,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -32,9 +31,9 @@ public final class AccountingWebViewBridge {
         return run(() -> {
             requireText(originalReturnInvoiceId, "معرف المرتجع مطلوب", 128);
             requireText(reason, "سبب العكس مطلوب", 500);
-            String key = normalizeIdempotencyKey(idempotencyKey);
+            requireText(idempotencyKey, "مفتاح منع التكرار مطلوب", 128);
             Invoice reversed = new ReturnReversalService(database).reverse(
-                    originalReturnInvoiceId.trim(), reason.trim(), key);
+                    originalReturnInvoiceId.trim(), reason.trim(), idempotencyKey.trim());
             JSONObject data = new JSONObject();
             put(data, "invoiceId", reversed.invoiceId);
             put(data, "type", reversed.type);
