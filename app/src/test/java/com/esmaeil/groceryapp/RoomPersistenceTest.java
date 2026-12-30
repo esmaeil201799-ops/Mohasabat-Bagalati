@@ -2079,7 +2079,7 @@ public class RoomPersistenceTest {
 
 
     @Test
-    public void migrationTenToThirteenPreservesAccountingInventoryAndHistoricalNullShiftLinks()
+    public void migrationTenToFourteenPreservesAccountingInventoryAndHistoricalNullShiftLinks()
             throws IOException {
         createVersionTwelveDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
@@ -2139,7 +2139,7 @@ public class RoomPersistenceTest {
         AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
         try {
             SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
-            assertEquals(13, database.getVersion());
+            assertEquals(14, database.getVersion());
             assertEquals(1, countRows(migrated, "inventory_items"));
             assertEquals(1, countRows(migrated, "stock_movements"));
             assertEquals(2, countRows(migrated, "accounts"));
