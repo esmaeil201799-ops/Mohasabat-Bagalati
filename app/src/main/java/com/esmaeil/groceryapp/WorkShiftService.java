@@ -101,40 +101,60 @@ public final class WorkShiftService {
                 || idempotencyKey == null || idempotencyKey.trim().isEmpty() || amount == 0) {
             throw new IllegalArgumentException("بيانات الحركة النقدية ومفتاح منع التكرار مطلوبة");
         }
+        final String normalizedShiftId = shiftId.trim();
+        final String normalizedReferenceType = referenceType.trim();
+        final String normalizedReferenceId = referenceId.trim();
+        final String movementKey = idempotencyKey.trim();
+        final String fingerprint = "shiftId=" + normalizedShiftId
+                + ";referenceType=" + normalizedReferenceType
+                + ";referenceId=" + normalizedReferenceId + ";amount=" + amount;
         CashMovement[] result = new CashMovement[1];
         database.runInTransaction(() -> {
-            String previousId = readShiftIdempotency(idempotencyKey, "CLOSE", fingerprint);
+            String previousId = readShiftIdempotency(movementKey, "MOVEMENT", fingerprint);
             if (previousId != null) {
-                result[0] = database.erpDao().getWorkShift(previousId);
-                if (result[0] == null) throw new IllegalStateException("سجل منع التكرار يشير إلى وردية غير موجودة");
+                result[0] = database.erpDao().getCashMovementByIdempotencyKey(previousId);
+                if (result[0] == null || !sameMovement(result[0], createMovement(
+                        normalizedShiftId, normalizedReferenceType, normalizedReferenceId,
+                        amount, movementKey))) {
+                    throw new IdempotencyConflictException("مفتاح الحركة مرتبط بحركة نقدية مختلفة");
+                }
                 return;
             }
-            WorkShift shift = database.erpDao().getWorkShift(shiftId);
+            WorkShift shift = database.erpDao().getWorkShift(normalizedShiftId);
             if (shift == null) throw new IllegalArgumentException("الوردية غير موجودة");
             if (!"OPEN".equals(shift.status)) {
                 throw new IllegalStateException("لا يمكن تسجيل حركة على وردية مغلقة");
             }
-            CashMovement movement = new CashMovement();
-            movement.movementId = idempotencyKey.trim();
+            CashMovement movement = createMovement(
+                    shift.shiftId, normalizedReferenceType, normalizedReferenceId,
+                    amount, movementKey);
             movement.cashBoxId = shift.cashBoxId;
-            movement.shiftId = shift.shiftId;
-            movement.referenceType = referenceType.trim();
-            movement.referenceId = referenceId.trim();
-            movement.amount = amount;
-            movement.createdAt = System.currentTimeMillis();
             long inserted = database.erpDao().insertCashMovementIfMissing(movement);
             if (inserted == -1L) {
                 CashMovement previous = database.erpDao()
                         .getCashMovementByIdempotencyKey(movement.movementId);
                 if (previous == null || !sameMovement(previous, movement)) {
-                    throw new IllegalStateException("مفتاح الحركة مستخدم لطلب نقدي مختلف");
+                    throw new IdempotencyConflictException("مفتاح الحركة مستخدم لطلب نقدي مختلف");
                 }
                 result[0] = previous;
             } else {
                 result[0] = movement;
             }
+            saveShiftIdempotency(movementKey, "MOVEMENT", fingerprint, movementKey);
         });
         return result[0];
+    }
+
+    private static CashMovement createMovement(String shiftId, String referenceType,
+                                               String referenceId, long amount, String key) {
+        CashMovement movement = new CashMovement();
+        movement.movementId = key;
+        movement.shiftId = shiftId;
+        movement.referenceType = referenceType;
+        movement.referenceId = referenceId;
+        movement.amount = amount;
+        movement.createdAt = System.currentTimeMillis();
+        return movement;
     }
 
     public void assertRefundAvailable(String cashBoxId, long refundAmount) {
@@ -159,6 +179,15 @@ public final class WorkShiftService {
         }
         WorkShift[] result = new WorkShift[1];
         database.runInTransaction(() -> {
+            String previousId = readShiftIdempotency(idempotencyKey, "CLOSE", fingerprint);
+            if (previousId != null) {
+                WorkShift saved = database.erpDao().getWorkShift(previousId);
+                if (saved == null || !"CLOSED".equals(saved.status)) {
+                    throw new IllegalStateException("سجل إغلاق الوردية المحفوظ غير صالح");
+                }
+                result[0] = saved;
+                return;
+            }
             WorkShift shift = database.erpDao().getWorkShift(shiftId);
             if (shift == null) throw new IllegalArgumentException("الوردية غير موجودة");
             assertCanClose(shift.status);
@@ -177,6 +206,10 @@ public final class WorkShiftService {
         return result[0];
     }
 
+    static final class IdempotencyConflictException extends IllegalStateException {
+        IdempotencyConflictException(String message) { super(message); }
+    }
+
     private String readShiftIdempotency(String key, String operation, String fingerprint) {
         if (key == null) return null;
         String saved = database.erpDao().getSetting("workshift:idempotency:" + key);
@@ -185,7 +218,7 @@ public final class WorkShiftService {
             org.json.JSONObject value = new org.json.JSONObject(saved);
             if (!operation.equals(value.getString("operation"))
                     || !fingerprint.equals(value.getString("fingerprint"))) {
-                throw new IllegalStateException("مفتاح منع التكرار مستخدم لطلب وردية مختلف");
+                throw new IdempotencyConflictException("مفتاح منع التكرار مستخدم لطلب وردية مختلف");
             }
             return value.getString("shiftId");
         } catch (org.json.JSONException exception) {
@@ -208,7 +241,8 @@ public final class WorkShiftService {
     }
 
     private static boolean sameMovement(CashMovement left, CashMovement right) {
-        return right.shiftId.equals(left.shiftId) && right.cashBoxId.equals(left.cashBoxId)
+        return right.shiftId.equals(left.shiftId)
+                && (right.cashBoxId == null || right.cashBoxId.equals(left.cashBoxId))
                 && right.referenceType.equals(left.referenceType)
                 && right.referenceId.equals(left.referenceId) && right.amount == left.amount;
     }

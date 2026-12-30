@@ -1552,18 +1552,33 @@ public class RoomPersistenceTest {
             }
             assertTrue(openConflict);
 
+            String movementKey = "cash-movement-idempotency-001";
+            CashMovement movement = service.recordCashMovement(
+                    first.shiftId, "TEST", "movement-ref-1", 50, movementKey);
+            CashMovement movementRetry = service.recordCashMovement(
+                    first.shiftId, "TEST", "movement-ref-1", 50, movementKey);
+            assertEquals(movement.movementId, movementRetry.movementId);
+            boolean movementConflict = false;
+            try {
+                service.recordCashMovement(
+                        first.shiftId, "TEST", "movement-ref-1", 51, movementKey);
+            } catch (WorkShiftService.IdempotencyConflictException expected) {
+                movementConflict = true;
+            }
+            assertTrue(movementConflict);
+
             String closeKey = "123e4567-e89b-12d3-a456-426614174002";
-            String closeFingerprint = "shiftId=" + first.shiftId + ";actualCash=500";
-            WorkShift closed = service.closeShift(first.shiftId, 500, closeKey, closeFingerprint);
+            String closeFingerprint = "shiftId=" + first.shiftId + ";actualCash=550";
+            WorkShift closed = service.closeShift(first.shiftId, 550, closeKey, closeFingerprint);
             WorkShift closeRetry = service.closeShift(
-                    first.shiftId, 500, closeKey, closeFingerprint);
+                    first.shiftId, 550, closeKey, closeFingerprint);
             assertEquals("CLOSED", closed.status);
             assertEquals(closed.shiftId, closeRetry.shiftId);
             boolean closeConflict = false;
             try {
-                service.closeShift(first.shiftId, 501, closeKey,
-                        "shiftId=" + first.shiftId + ";actualCash=501");
-            } catch (IllegalStateException expected) {
+                service.closeShift(first.shiftId, 551, closeKey,
+                        "shiftId=" + first.shiftId + ";actualCash=551");
+            } catch (WorkShiftService.IdempotencyConflictException expected) {
                 closeConflict = true;
             }
             assertTrue(closeConflict);

@@ -607,46 +607,81 @@
                     return result;
                 }
             }
+            const pendingNativeCalls = new Map();
+            let nativeCallSequence = 0;
+            window.__resolveNativeBridge = function (callbackId, responseJson) {
+                const pending = pendingNativeCalls.get(callbackId);
+                if (!pending) return;
+                pendingNativeCalls.delete(callbackId);
+                try { pending.resolve(JSON.parse(responseJson)); }
+                catch (error) { pending.reject(error); }
+            };
+            function invokeNativeAsync(method, payload) {
+                return new Promise((resolve, reject) => {
+                    if (!window.MohasabatAndroid
+                            || typeof window.MohasabatAndroid[method + 'Async'] !== 'function') {
+                        resolve({ok:false,data:null,errorCode:'BRIDGE_UNAVAILABLE',
+                            message:'جسر Android غير متاح في هذه الشاشة'});
+                        return;
+                    }
+                    const callbackId = 'native_' + (++nativeCallSequence);
+                    pendingNativeCalls.set(callbackId, {resolve, reject});
+                    try {
+                        window.MohasabatAndroid[method + 'Async'](
+                            typeof payload === 'string' ? payload : JSON.stringify(payload), callbackId);
+                    } catch (error) {
+                        pendingNativeCalls.delete(callbackId);
+                        resolve({ok:false,data:null,errorCode:'BRIDGE_UNAVAILABLE',
+                            message:error && error.message ? error.message : 'تعذر الاتصال بخدمات Android'});
+                    }
+                });
+            }
 
             window.MohasabatBridge = Object.freeze({
                 reverseReturn: function (originalReturnInvoiceId, reason, idempotencyKey) {
-                    return invokeNative('reverseReturn', [
-                        originalReturnInvoiceId, reason, idempotencyKey
-                    ]);
+                    return new Promise((resolve) => {
+                        if (!window.MohasabatAndroid
+                                || typeof window.MohasabatAndroid.reverseReturnAsync !== 'function') {
+                            resolve({ok:false,data:null,errorCode:'BRIDGE_UNAVAILABLE',
+                                message:'جسر Android غير متاح في هذه الشاشة'});
+                            return;
+                        }
+                        const callbackId = 'native_' + (++nativeCallSequence);
+                        pendingNativeCalls.set(callbackId, {resolve, reject: resolve});
+                        try {
+                            window.MohasabatAndroid.reverseReturnAsync(
+                                originalReturnInvoiceId, reason, idempotencyKey, callbackId);
+                        } catch (error) {
+                            pendingNativeCalls.delete(callbackId);
+                            resolve({ok:false,data:null,errorCode:'BRIDGE_UNAVAILABLE',
+                                message:error && error.message ? error.message : 'تعذر الاتصال بخدمات Android'});
+                        }
+                    });
                 },
                 calcWorkShiftMetrics: function (payloadJson) {
-                    const serialized = typeof payloadJson === 'string'
-                        ? payloadJson : JSON.stringify(payloadJson);
-                    const result = invokeNative('calcWorkShiftMetrics', [serialized]);
-                    if (result.ok && result.data) {
-                        const data = result.data;
-                        const labels = {
-                            SHORTAGE: 'عجز',
-                            SURPLUS: 'زيادة',
-                            MATCHED: 'مطابق'
-                        };
-                        alert('النقد المتوقع: ' + data.expectedCash
-                            + '\nالنقد الفعلي: ' + data.actualCash
-                            + '\nالفرق: ' + data.differenceAmount
-                            + ' (' + (labels[data.differenceType] || data.differenceType) + ')');
-                    }
-                    return result;
+                    return invokeNativeAsync('calcWorkShiftMetrics', payloadJson).then(result => {
+                        if (result.ok && result.data) {
+                            const data = result.data;
+                            const labels = {SHORTAGE:'عجز', SURPLUS:'زيادة', MATCHED:'مطابق'};
+                            alert('النقد المتوقع: ' + data.expectedCash
+                                + '\\nالنقد الفعلي: ' + data.actualCash
+                                + '\\nالفرق: ' + data.differenceAmount
+                                + ' (' + (labels[data.differenceType] || data.differenceType) + ')');
+                        }
+                        return result;
+                    });
                 },
                 openShift: function (payload) {
-                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
-                    return invokeNative('openShift', [serialized]);
+                    return invokeNativeAsync('openShift', payload);
                 },
                 checkCashRefundAvailable: function (payload) {
-                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
-                    return invokeNative('checkCashRefundAvailable', [serialized]);
+                    return invokeNativeAsync('checkCashRefundAvailable', payload);
                 },
                 closeShift: function (payload) {
-                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
-                    return invokeNative('closeShift', [serialized]);
+                    return invokeNativeAsync('closeShift', payload);
                 },
                 getShiftSummary: function (payload) {
-                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
-                    return invokeNative('getShiftSummary', [serialized]);
+                    return invokeNativeAsync('getShiftSummary', payload);
                 }
             });
         })();

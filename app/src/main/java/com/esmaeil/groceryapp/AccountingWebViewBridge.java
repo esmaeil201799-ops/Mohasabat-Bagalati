@@ -6,9 +6,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.List;
-import java.util.concurrent.ExecutionException;
+import android.webkit.WebView;
+
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
 
 /**
  * Narrow JavaScript boundary for the trusted, bundled accounting page.
@@ -19,10 +19,54 @@ public final class AccountingWebViewBridge {
     private static final Object IDEMPOTENCY_LOCK = new Object();
     private final AppDatabase database;
     private final ExecutorService executor;
+    private final WebView webView;
 
     AccountingWebViewBridge(AppDatabase database, ExecutorService executor) {
+        this(database, executor, null);
+    }
+
+    AccountingWebViewBridge(AppDatabase database, ExecutorService executor, WebView webView) {
         this.database = database;
         this.executor = executor;
+        this.webView = webView;
+    }
+
+    @JavascriptInterface public void reverseReturnAsync(
+            String invoiceId, String reason, String key, String callbackId) {
+        asyncRun(callbackId, () -> reverseReturn(invoiceId, reason, key));
+    }
+    @JavascriptInterface public void calcWorkShiftMetricsAsync(String payload, String callbackId) {
+        asyncRun(callbackId, () -> calcWorkShiftMetrics(payload));
+    }
+
+    @JavascriptInterface public void openShiftAsync(String payload, String callbackId) {
+        asyncRun(callbackId, () -> openShift(payload));
+    }
+    @JavascriptInterface public void checkCashRefundAvailableAsync(String payload, String callbackId) {
+        asyncRun(callbackId, () -> checkCashRefundAvailable(payload));
+    }
+    @JavascriptInterface public void closeShiftAsync(String payload, String callbackId) {
+        asyncRun(callbackId, () -> closeShift(payload));
+    }
+    @JavascriptInterface public void getShiftSummaryAsync(String payload, String callbackId) {
+        asyncRun(callbackId, () -> getShiftSummary(payload));
+    }
+
+    private void asyncRun(String callbackId, BridgeOperation operation) {
+        if (callbackId == null || !callbackId.matches("[A-Za-z0-9_-]{1,80}") || webView == null) return;
+        try {
+            executor.execute(() -> {
+                String response = run(operation);
+                webView.post(() -> webView.evaluateJavascript(
+                        "window.__resolveNativeBridge && window.__resolveNativeBridge("
+                                + JSONObject.quote(callbackId) + "," + JSONObject.quote(response) + ")", null));
+            });
+        } catch (RuntimeException exception) {
+            webView.post(() -> webView.evaluateJavascript(
+                    "window.__resolveNativeBridge && window.__resolveNativeBridge("
+                            + JSONObject.quote(callbackId) + "," + JSONObject.quote(failure(
+                            "BRIDGE_CLOSED", "واجهة المحاسبة غير متاحة حاليًا")) + ")", null));
+        }
     }
 
     @JavascriptInterface
@@ -164,36 +208,20 @@ public final class AccountingWebViewBridge {
     }
 
     private String run(BridgeOperation operation) {
-        Future<String> future;
         try {
-            future = executor.submit(() -> {
-                try {
-                    return operation.execute();
-                } catch (SecurityException exception) {
-                    return failure("PERMISSION_DENIED", safeMessage(exception,
-                            "لا تملك صلاحية تنفيذ العملية"));
-                } catch (IllegalArgumentException exception) {
-                    return failure("INVALID_INPUT", safeMessage(exception,
-                            "البيانات المدخلة غير صالحة"));
-                } catch (ArithmeticException exception) {
-                    return failure("ARITHMETIC_OVERFLOW", "تجاوزت العملية الحد الحسابي المسموح");
-                } catch (IllegalStateException exception) {
-                    return failure("OPERATION_REJECTED", safeMessage(exception,
-                            "تعذر قبول العملية"));
-                } catch (RuntimeException exception) {
-                    return failure("INTERNAL_ERROR", "تعذر إكمال العملية؛ لم يتم اعتماد نجاحها");
-                }
-            });
+            return operation.execute();
+        } catch (SecurityException exception) {
+            return failure("PERMISSION_DENIED", safeMessage(exception, "لا تملك صلاحية تنفيذ العملية"));
+        } catch (IllegalArgumentException exception) {
+            return failure("INVALID_INPUT", safeMessage(exception, "البيانات المدخلة غير صالحة"));
+        } catch (ArithmeticException exception) {
+            return failure("ARITHMETIC_OVERFLOW", "تجاوزت العملية الحد الحسابي المسموح");
+        } catch (WorkShiftService.IdempotencyConflictException exception) {
+            return failure("IDEMPOTENCY_CONFLICT", safeMessage(exception, "تعارض مفتاح منع التكرار"));
+        } catch (IllegalStateException exception) {
+            return failure("OPERATION_REJECTED", safeMessage(exception, "تعذر قبول العملية"));
         } catch (RuntimeException exception) {
-            return failure("BRIDGE_CLOSED", "واجهة المحاسبة غير متاحة حاليًا");
-        }
-        try {
-            return future.get();
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            return failure("INTERRUPTED", "تم إيقاف العملية قبل اكتمالها");
-        } catch (ExecutionException exception) {
-            return failure("INTERNAL_ERROR", "تعذر إكمال العملية");
+            return failure("INTERNAL_ERROR", "تعذر إكمال العملية؛ لم يتم اعتماد نجاحها");
         }
     }
 

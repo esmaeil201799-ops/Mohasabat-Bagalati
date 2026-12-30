@@ -52,6 +52,23 @@ public class AccountingWebViewBridgeTest {
     }
 
     @Test
+    public void shiftOperationsExposeNonBlockingCallbackEntryPoints() throws Exception {
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("reverseReturnAsync", String.class, String.class,
+                        String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("calcWorkShiftMetricsAsync", String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("openShiftAsync", String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("checkCashRefundAvailableAsync", String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("closeShiftAsync", String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("getShiftSummaryAsync", String.class, String.class).getReturnType());
+    }
+
+    @Test
     public void workShiftMetricsRejectsMalformedJsonBeforeDatabaseAccess() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {

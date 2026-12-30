@@ -74,7 +74,7 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
         });
 
         webView.addJavascriptInterface(
-                new AccountingWebViewBridge(database, bridgeExecutor), "MohasabatAndroid");
+                new AccountingWebViewBridge(database, bridgeExecutor, webView), "MohasabatAndroid");
         webView.loadUrl("https://" + ASSET_HOST + "/assets/index.html");
     }
 
