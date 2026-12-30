@@ -5,16 +5,19 @@ import android.webkit.JavascriptInterface;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
 /**
  * Narrow JavaScript boundary for the trusted, bundled accounting page.
- * Database work is always delegated to the supplied background executor.
+ * All database work is delegated to the supplied background executor.
  */
 public final class AccountingWebViewBridge {
     private static final int MAX_PAYLOAD_LENGTH = 4096;
+    private static final Object IDEMPOTENCY_LOCK = new Object();
     private final AppDatabase database;
     private final ExecutorService executor;
 
@@ -29,9 +32,9 @@ public final class AccountingWebViewBridge {
         return run(() -> {
             requireText(originalReturnInvoiceId, "معرف المرتجع مطلوب", 128);
             requireText(reason, "سبب العكس مطلوب", 500);
-            requireText(idempotencyKey, "مفتاح منع التكرار مطلوب", 128);
+            String key = normalizeIdempotencyKey(idempotencyKey);
             Invoice reversed = new ReturnReversalService(database).reverse(
-                    originalReturnInvoiceId.trim(), reason.trim(), idempotencyKey.trim());
+                    originalReturnInvoiceId.trim(), reason.trim(), key);
             JSONObject data = new JSONObject();
             put(data, "invoiceId", reversed.invoiceId);
             put(data, "type", reversed.type);
@@ -44,15 +47,105 @@ public final class AccountingWebViewBridge {
     }
 
     @JavascriptInterface
+    public String openShift(String payloadJson) {
+        return run(() -> {
+            JSONObject payload = parsePayload(payloadJson);
+            String cashBoxId = requiredText(payload, "cashBoxId", 128);
+            long openingCash = requiredNonNegative(payload, "openingCash");
+            String key = normalizeIdempotencyKey(requiredText(payload, "idempotencyKey", 64));
+            String fingerprint = "cashBoxId=" + cashBoxId + ";openingCash=" + openingCash;
+            return idempotent("openShift", key, fingerprint, () -> {
+                WorkShift shift = new WorkShiftService(database).openShift(cashBoxId, openingCash);
+                JSONObject data = new JSONObject();
+                put(data, "shiftId", shift.shiftId);
+                put(data, "cashBoxId", shift.cashBoxId);
+                put(data, "openedAt", shift.openedAt);
+                put(data, "openingCash", shift.openingCash);
+                put(data, "status", shift.status);
+                return success(data);
+            });
+        });
+    }
+
+    @JavascriptInterface
+    public String checkCashRefundAvailable(String payloadJson) {
+        return run(() -> {
+            JSONObject payload = parsePayload(payloadJson);
+            String cashBoxId = requiredText(payload, "cashBoxId", 128);
+            long refundAmount = requiredNonNegative(payload, "refundAmount");
+            SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
+            new WorkShiftService(database).assertRefundAvailable(cashBoxId, refundAmount);
+            JSONObject data = new JSONObject();
+            put(data, "cashBoxId", cashBoxId);
+            put(data, "refundAmount", refundAmount);
+            put(data, "available", true);
+            return success(data);
+        });
+    }
+
+    @JavascriptInterface
+    public String closeShift(String payloadJson) {
+        return run(() -> {
+            JSONObject payload = parsePayload(payloadJson);
+            String shiftId = requiredText(payload, "shiftId", 128);
+            long actualCash = requiredNonNegative(payload, "actualCash");
+            String key = normalizeIdempotencyKey(requiredText(payload, "idempotencyKey", 64));
+            String fingerprint = "shiftId=" + shiftId + ";actualCash=" + actualCash;
+            return idempotent("closeShift", key, fingerprint, () -> {
+                WorkShift shift = new WorkShiftService(database).closeShift(shiftId, actualCash);
+                JSONObject data = new JSONObject();
+                put(data, "shiftId", shift.shiftId);
+                put(data, "status", shift.status);
+                put(data, "closedAt", shift.closedAt);
+                put(data, "expectedCash", shift.expectedCash);
+                put(data, "actualCash", shift.actualCash);
+                return success(data);
+            });
+        });
+    }
+
+    @JavascriptInterface
+    public String getShiftSummary(String payloadJson) {
+        return run(() -> {
+            JSONObject payload = parsePayload(payloadJson);
+            String shiftId = requiredText(payload, "shiftId", 128);
+            AppUser actor = SessionManager.require(
+                    database, SessionManager.Permission.MANAGE_WORK_SHIFT);
+            WorkShift shift = database.erpDao().getWorkShift(shiftId);
+            if (shift == null) throw new IllegalArgumentException("الوردية غير موجودة");
+            if (!actor.userId.equals(shift.userId)
+                    && !AppUser.ROLE_OWNER.equals(actor.role)
+                    && !AppUser.ROLE_MANAGER.equals(actor.role)) {
+                throw new SecurityException("لا تملك صلاحية قراءة هذه الوردية");
+            }
+            List<CashMovement> movements = database.erpDao().getCashMovementsForShift(shiftId);
+            long movementTotal = 0L;
+            for (CashMovement movement : movements) {
+                movementTotal = Math.addExact(movementTotal, movement.amount);
+            }
+            long expectedCash = Math.addExact(shift.openingCash, movementTotal);
+            JSONObject data = new JSONObject();
+            put(data, "shiftId", shift.shiftId);
+            put(data, "cashBoxId", shift.cashBoxId);
+            put(data, "userId", shift.userId);
+            put(data, "status", shift.status);
+            put(data, "openedAt", shift.openedAt);
+            put(data, "closedAt", shift.closedAt);
+            put(data, "openingCash", shift.openingCash);
+            put(data, "cashMovementCount", movements.size());
+            put(data, "cashMovementNet", movementTotal);
+            put(data, "expectedCash", shift.expectedCash == null ? expectedCash : shift.expectedCash);
+            put(data, "actualCash", shift.actualCash);
+            put(data, "postedJournalEntryCount",
+                    database.erpDao().getPostedJournalEntriesForShift(shiftId).size());
+            return success(data);
+        });
+    }
+
+    @JavascriptInterface
     public String calcWorkShiftMetrics(String payloadJson) {
         return run(() -> {
-            requireText(payloadJson, "بيانات الوردية مطلوبة", MAX_PAYLOAD_LENGTH);
-            JSONObject payload;
-            try {
-                payload = new JSONObject(payloadJson);
-            } catch (JSONException exception) {
-                throw new IllegalArgumentException("صيغة بيانات الوردية غير صحيحة");
-            }
+            JSONObject payload = parsePayload(payloadJson);
             long openingCash = requiredNonNegative(payload, "openingCash");
             long receipts = requiredNonNegative(payload, "receipts");
             long payments = requiredNonNegative(payload, "payments");
@@ -73,6 +166,41 @@ public final class AccountingWebViewBridge {
         });
     }
 
+    private String idempotent(String operation, String key, String fingerprint,
+                              BridgeOperation action) {
+        synchronized (IDEMPOTENCY_LOCK) {
+            String settingKey = "bridge:workshift:idempotency:" + key;
+            String previous = database.erpDao().getSetting(settingKey);
+            if (previous != null) {
+                try {
+                    JSONObject saved = new JSONObject(previous);
+                    if (!operation.equals(saved.optString("operation"))
+                            || !fingerprint.equals(saved.optString("fingerprint"))) {
+                        throw new IllegalStateException(
+                                "مفتاح منع التكرار مستخدم لطلب مختلف");
+                    }
+                    return saved.getString("response");
+                } catch (JSONException exception) {
+                    throw new IllegalStateException("سجل منع التكرار غير صالح");
+                }
+            }
+            String response = action.execute();
+            try {
+                JSONObject envelope = new JSONObject(response);
+                if (envelope.optBoolean("ok", false)) {
+                    JSONObject saved = new JSONObject();
+                    saved.put("operation", operation);
+                    saved.put("fingerprint", fingerprint);
+                    saved.put("response", response);
+                    database.erpDao().putSetting(settingKey, saved.toString());
+                }
+            } catch (JSONException exception) {
+                throw new IllegalStateException("تعذر حفظ مفتاح منع التكرار");
+            }
+            return response;
+        }
+    }
+
     private String run(BridgeOperation operation) {
         Future<String> future;
         try {
@@ -85,6 +213,8 @@ public final class AccountingWebViewBridge {
                 } catch (IllegalArgumentException exception) {
                     return failure("INVALID_INPUT", safeMessage(exception,
                             "البيانات المدخلة غير صالحة"));
+                } catch (ArithmeticException exception) {
+                    return failure("ARITHMETIC_OVERFLOW", "تجاوزت العملية الحد الحسابي المسموح");
                 } catch (IllegalStateException exception) {
                     return failure("OPERATION_REJECTED", safeMessage(exception,
                             "تعذر قبول العملية"));
@@ -105,24 +235,52 @@ public final class AccountingWebViewBridge {
         }
     }
 
-    private static void requireText(String value, String message, int maxLength) {
-        if (value == null || value.trim().isEmpty() || value.length() > maxLength) {
-            throw new IllegalArgumentException(message);
+    private static JSONObject parsePayload(String payloadJson) {
+        requireText(payloadJson, "بيانات الوردية مطلوبة", MAX_PAYLOAD_LENGTH);
+        try {
+            return new JSONObject(payloadJson);
+        } catch (JSONException exception) {
+            throw new IllegalArgumentException("صيغة بيانات الوردية غير صحيحة");
         }
+    }
+
+    private static String requiredText(JSONObject payload, String key, int maxLength) {
+        if (!payload.has(key) || payload.isNull(key)
+                || !(payload.opt(key) instanceof String)) {
+            throw new IllegalArgumentException("الحقل النصي مطلوب: " + key);
+        }
+        String value = payload.optString(key).trim();
+        requireText(value, "قيمة الحقل غير صالحة: " + key, maxLength);
+        return value;
     }
 
     private static long requiredNonNegative(JSONObject payload, String key) {
         if (!payload.has(key) || payload.isNull(key)) {
             throw new IllegalArgumentException("الحقل مطلوب: " + key);
         }
-        try {
-            long value = payload.getLong(key);
-            if (value < 0) {
-                throw new IllegalArgumentException("القيمة لا يجوز أن تكون سالبة: " + key);
-            }
-            return value;
-        } catch (JSONException exception) {
-            throw new IllegalArgumentException("القيمة الرقمية غير صحيحة: " + key);
+        Object raw = payload.opt(key);
+        if (!(raw instanceof Integer) && !(raw instanceof Long)) {
+            throw new IllegalArgumentException("يجب أن تكون القيمة عدداً صحيحاً: " + key);
+        }
+        long value = ((Number) raw).longValue();
+        if (value < 0) {
+            throw new IllegalArgumentException("القيمة لا يجوز أن تكون سالبة: " + key);
+        }
+        return value;
+    }
+
+    private static String normalizeIdempotencyKey(String value) {
+        requireText(value, "مفتاح منع التكرار مطلوب", 64);
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) {
+            throw new IllegalArgumentException("مفتاح منع التكرار يجب أن يكون UUID صالحًا");
+        }
+        return normalized;
+    }
+
+    private static void requireText(String value, String message, int maxLength) {
+        if (value == null || value.trim().isEmpty() || value.length() > maxLength) {
+            throw new IllegalArgumentException(message);
         }
     }
 
@@ -133,7 +291,7 @@ public final class AccountingWebViewBridge {
 
     private static void put(JSONObject target, String key, Object value) {
         try {
-            target.put(key, value);
+            target.put(key, value == null ? JSONObject.NULL : value);
         } catch (JSONException exception) {
             throw new IllegalStateException("تعذر تجهيز بيانات نتيجة الجسر", exception);
         }
