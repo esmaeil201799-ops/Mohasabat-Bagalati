@@ -36,14 +36,14 @@ public class AccountingWebViewBridgeTest {
         try {
             AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
             JSONObject numericString = new JSONObject(bridge.openShift(
-                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":\\"100\\","
-                            + "\\"idempotencyKey\\":\\"123e4567-e89b-12d3-a456-426614174000\\"}"));
+                    "{\"cashBoxId\":\"cash-1\",\"openingCash\":\"100\","
+                            + "\"idempotencyKey\":\"123e4567-e89b-12d3-a456-426614174000\"}"));
             assertFalse(numericString.getBoolean("ok"));
             assertEquals("INVALID_INPUT", numericString.getString("errorCode"));
 
             JSONObject invalidKey = new JSONObject(bridge.openShift(
-                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":100,"
-                            + "\\"idempotencyKey\\":\\"not-a-uuid\\"}"));
+                    "{\"cashBoxId\":\"cash-1\",\"openingCash\":100,"
+                            + "\"idempotencyKey\":\"not-a-uuid\"}"));
             assertFalse(invalidKey.getBoolean("ok"));
             assertEquals("INVALID_INPUT", invalidKey.getString("errorCode"));
         } finally {
