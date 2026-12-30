@@ -53,16 +53,15 @@ public final class AccountingWebViewBridge {
             long openingCash = requiredNonNegative(payload, "openingCash");
             String key = normalizeIdempotencyKey(requiredText(payload, "idempotencyKey", 64));
             String fingerprint = "cashBoxId=" + cashBoxId + ";openingCash=" + openingCash;
-            return idempotent("openShift", key, fingerprint, () -> {
-                WorkShift shift = new WorkShiftService(database).openShift(cashBoxId, openingCash);
-                JSONObject data = new JSONObject();
-                put(data, "shiftId", shift.shiftId);
-                put(data, "cashBoxId", shift.cashBoxId);
-                put(data, "openedAt", shift.openedAt);
-                put(data, "openingCash", shift.openingCash);
-                put(data, "status", shift.status);
-                return success(data);
-            });
+            WorkShift shift = new WorkShiftService(database)
+                    .openShift(cashBoxId, openingCash, key, fingerprint);
+            JSONObject data = new JSONObject();
+            put(data, "shiftId", shift.shiftId);
+            put(data, "cashBoxId", shift.cashBoxId);
+            put(data, "openedAt", shift.openedAt);
+            put(data, "openingCash", shift.openingCash);
+            put(data, "status", shift.status);
+            return success(data);
         });
     }
 
@@ -90,16 +89,15 @@ public final class AccountingWebViewBridge {
             long actualCash = requiredNonNegative(payload, "actualCash");
             String key = normalizeIdempotencyKey(requiredText(payload, "idempotencyKey", 64));
             String fingerprint = "shiftId=" + shiftId + ";actualCash=" + actualCash;
-            return idempotent("closeShift", key, fingerprint, () -> {
-                WorkShift shift = new WorkShiftService(database).closeShift(shiftId, actualCash);
-                JSONObject data = new JSONObject();
-                put(data, "shiftId", shift.shiftId);
-                put(data, "status", shift.status);
-                put(data, "closedAt", shift.closedAt);
-                put(data, "expectedCash", shift.expectedCash);
-                put(data, "actualCash", shift.actualCash);
-                return success(data);
-            });
+            WorkShift shift = new WorkShiftService(database)
+                    .closeShift(shiftId, actualCash, key, fingerprint);
+            JSONObject data = new JSONObject();
+            put(data, "shiftId", shift.shiftId);
+            put(data, "status", shift.status);
+            put(data, "closedAt", shift.closedAt);
+            put(data, "expectedCash", shift.expectedCash);
+            put(data, "actualCash", shift.actualCash);
+            return success(data);
         });
     }
 
@@ -163,41 +161,6 @@ public final class AccountingWebViewBridge {
             put(data, "differenceType", difference.type.name());
             return success(data);
         });
-    }
-
-    private String idempotent(String operation, String key, String fingerprint,
-                              BridgeOperation action) {
-        synchronized (IDEMPOTENCY_LOCK) {
-            String settingKey = "bridge:workshift:idempotency:" + key;
-            String previous = database.erpDao().getSetting(settingKey);
-            if (previous != null) {
-                try {
-                    JSONObject saved = new JSONObject(previous);
-                    if (!operation.equals(saved.optString("operation"))
-                            || !fingerprint.equals(saved.optString("fingerprint"))) {
-                        throw new IllegalStateException(
-                                "مفتاح منع التكرار مستخدم لطلب مختلف");
-                    }
-                    return saved.getString("response");
-                } catch (JSONException exception) {
-                    throw new IllegalStateException("سجل منع التكرار غير صالح");
-                }
-            }
-            String response = action.execute();
-            try {
-                JSONObject envelope = new JSONObject(response);
-                if (envelope.optBoolean("ok", false)) {
-                    JSONObject saved = new JSONObject();
-                    saved.put("operation", operation);
-                    saved.put("fingerprint", fingerprint);
-                    saved.put("response", response);
-                    database.erpDao().putSetting(settingKey, saved.toString());
-                }
-            } catch (JSONException exception) {
-                throw new IllegalStateException("تعذر حفظ مفتاح منع التكرار");
-            }
-            return response;
-        }
     }
 
     private String run(BridgeOperation operation) {
