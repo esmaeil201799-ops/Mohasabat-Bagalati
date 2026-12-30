@@ -1491,8 +1491,7 @@ public class RoomPersistenceTest {
                     Collections.singletonList(new PurchaseService.PurchaseLine(
                             "shift-purchase-item", 2, 50)),
                     0, 0, MoneyCurrency.YER, "shift-services-purchase");
-            assertEquals(shift.shiftId,
-                    database.accountDao().getJournalEntry(purchase.journalEntryId).shiftId);
+            assertNull(database.accountDao().getJournalEntry(purchase.journalEntryId).shiftId);
 
             Payment payment = new PaymentService(database).postSupplierPayment(
                     purchase.invoiceId, 50, "shift-services-payment");

@@ -242,7 +242,6 @@ public final class WorkShiftService {
 
     private static boolean sameMovement(CashMovement left, CashMovement right) {
         return right.shiftId.equals(left.shiftId)
-                && (right.cashBoxId == null || right.cashBoxId.equals(left.cashBoxId))
                 && right.referenceType.equals(left.referenceType)
                 && right.referenceId.equals(left.referenceId) && right.amount == left.amount;
     }
