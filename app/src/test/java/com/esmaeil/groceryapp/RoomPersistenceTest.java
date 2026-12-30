@@ -990,6 +990,11 @@ public class RoomPersistenceTest {
                     .getItem("purchase-payment-item").purchasePriceAverage);
             assertBalancedJournal(database, purchase.journalEntryId);
 
+            CashBox paymentCashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift paymentShift = new WorkShiftService(database).openShift(
+                    paymentCashBox.cashBoxId, database.erpDao().getCashBoxBalance(paymentCashBox.cashBoxId));
+
             PaymentService paymentServiceForPreview = new PaymentService(database);
             assertEquals(40L, paymentServiceForPreview.previewPartnerBalanceAfterInvoicePayment(
                     purchase.invoiceId, 50));
@@ -1000,6 +1005,10 @@ public class RoomPersistenceTest {
                             purchase.invoiceId, 50, "supplier-payment-once").paymentId);
             assertEquals(80L, database.erpDao().getInvoice(purchase.invoiceId).paid);
             assertEquals(920L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(supplierPayment.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "SUPPLIER_PAYMENT", supplierPayment.paymentId).shiftId);
             assertBalancedJournal(database, supplierPayment.journalEntryId);
 
             Invoice creditSale = new SaleService(database).postSale(
@@ -1010,6 +1019,10 @@ public class RoomPersistenceTest {
                     creditSale.invoiceId, 25, "customer-receipt-once");
             assertEquals(25L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals(945L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(receipt.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "RECEIPT", receipt.paymentId).shiftId);
             assertBalancedJournal(database, receipt.journalEntryId);
 
             PaymentService paymentService = new PaymentService(database);
@@ -1018,6 +1031,10 @@ public class RoomPersistenceTest {
             assertEquals("REVERSAL_OUT", reversedSupplierPayment.direction);
             assertEquals(30L, database.erpDao().getInvoice(purchase.invoiceId).paid);
             assertEquals(995L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(reversedSupplierPayment.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversedSupplierPayment.paymentId).shiftId);
             assertBalancedJournal(database, reversedSupplierPayment.journalEntryId);
             assertEquals(reversedSupplierPayment.paymentId,
                     paymentService.reversePayment(supplierPayment.paymentId,
@@ -1029,6 +1046,10 @@ public class RoomPersistenceTest {
             assertEquals(0L, database.erpDao().getInvoice(creditSale.invoiceId).paid);
             assertEquals("UNPAID", database.erpDao().getInvoice(creditSale.invoiceId).paymentStatus);
             assertEquals(970L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(paymentShift.shiftId,
+                    database.accountDao().getJournalEntry(reversedReceipt.journalEntryId).shiftId);
+            assertEquals(paymentShift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversedReceipt.paymentId).shiftId);
             assertBalancedJournal(database, reversedReceipt.journalEntryId);
         } finally {
             database.close();
@@ -1082,6 +1103,9 @@ public class RoomPersistenceTest {
             establishOwner(database);
             new CashOpeningService(database).postOpeningCash(
                     100, MoneyCurrency.YER, "cash-tender-opening");
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(cashBox.cashBoxId, 100);
             insertInventoryItem(database, "cash-tender-item", 5, 10, 50);
 
             Invoice sale = new SaleService(database).postSaleWithCashTender(
@@ -1099,6 +1123,10 @@ public class RoomPersistenceTest {
             assertNotNull(change);
             assertEquals(70L, tender.amount);
             assertEquals(-20L, change.amount);
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(sale.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, tender.shiftId);
+            assertEquals(shift.shiftId, change.shiftId);
             assertEquals(0L, tender.amount + change.amount - sale.total);
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
             assertEquals(4_000_000L, database.inventoryDao().getItem("cash-tender-item").quantityScaled);
@@ -1525,6 +1553,15 @@ public class RoomPersistenceTest {
         } finally {
             database.close();
         }
+    }
+
+    @Test
+    public void commonShiftIdRequiresEveryCashMovementToShareOneShift() {
+        assertEquals("shift-one",
+                WorkShiftService.resolveCommonShiftId("shift-one", "shift-one", "shift-one"));
+        assertNull(WorkShiftService.resolveCommonShiftId("shift-one", "shift-two"));
+        assertNull(WorkShiftService.resolveCommonShiftId("shift-one", null));
+        assertNull(WorkShiftService.resolveCommonShiftId());
     }
 
     @Test
@@ -2742,6 +2779,9 @@ public class RoomPersistenceTest {
         AppDatabase database = openDatabase();
         try {
             establishOwner(database);
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(cashBox.cashBoxId, 0);
             BusinessPartner customer = createPartner(database, "multi-allocation-customer",
                     BusinessPartner.TYPE_CUSTOMER);
             Invoice first = new Invoice();
@@ -2778,6 +2818,10 @@ public class RoomPersistenceTest {
             assertEquals(40L, database.erpDao().getInvoice(first.invoiceId).paid);
             assertEquals(60L, database.erpDao().getInvoice(second.invoiceId).paid);
             assertEquals(100L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(receipt.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, database.erpDao().getCashMovementByReference(
+                    "RECEIPT", receipt.paymentId).shiftId);
             assertBalancedJournal(database, receipt.journalEntryId);
 
             Payment reversal = service.reversePayment(receipt.paymentId,
@@ -2785,6 +2829,10 @@ public class RoomPersistenceTest {
             assertEquals(0L, database.erpDao().getInvoice(first.invoiceId).paid);
             assertEquals(0L, database.erpDao().getInvoice(second.invoiceId).paid);
             assertEquals(0L, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(reversal.journalEntryId).shiftId);
+            assertEquals(shift.shiftId, database.erpDao().getCashMovementByReference(
+                    "PAYMENT_REVERSAL", reversal.paymentId).shiftId);
             assertBalancedJournal(database, reversal.journalEntryId);
             assertEquals(reversal.paymentId, service.reversePayment(receipt.paymentId,
                     "إعادة محاولة عكس").paymentId);
