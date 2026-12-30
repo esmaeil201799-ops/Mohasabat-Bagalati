@@ -215,14 +215,38 @@ public final class AccountingWebViewBridge {
         } catch (IllegalArgumentException exception) {
             return failure("INVALID_INPUT", safeMessage(exception, "البيانات المدخلة غير صالحة"));
         } catch (ArithmeticException exception) {
-            return failure("ARITHMETIC_OVERFLOW", "تجاوزت العملية الحد الحسابي المسموح");
+            return failure("ARITHMETIC_OVERFLOW",
+                    "تعذر إكمال العملية لأن المبلغ تجاوز الحد الحسابي الآمن؛ لم تُعتمد العملية");
         } catch (WorkShiftService.IdempotencyConflictException exception) {
-            return failure("IDEMPOTENCY_CONFLICT", safeMessage(exception, "تعارض مفتاح منع التكرار"));
+            return failure("SHIFT_CONFLICT",
+                    "تعارض في مفتاح منع التكرار؛ الطلب الحالي يختلف عن الطلب المحفوظ ولم تُكرر العملية");
         } catch (IllegalStateException exception) {
-            return failure("OPERATION_REJECTED", safeMessage(exception, "تعذر قبول العملية"));
+            String code = shiftFailureCode(exception);
+            return failure(code, shiftFailureMessage(exception, code));
         } catch (RuntimeException exception) {
             return failure("INTERNAL_ERROR", "تعذر إكمال العملية؛ لم يتم اعتماد نجاحها");
         }
+    }
+
+    static String shiftFailureCode(IllegalStateException exception) {
+        String message = exception == null ? "" : exception.getMessage();
+        if (message == null) message = "";
+        if (message.contains("رصيد الصندوق غير كافٍ")) return "CASH_REFUND_INSUFFICIENT";
+        if (message.contains("الوردية مغلقة مسبقاً")
+                || message.contains("تغيرت حالة الوردية بالتزامن")
+                || message.contains("تعارض متزامن")
+                || message.contains("برصيد افتتاح مختلف")) return "SHIFT_CONFLICT";
+        return "OPERATION_REJECTED";
+    }
+
+    private static String shiftFailureMessage(IllegalStateException exception, String code) {
+        if ("CASH_REFUND_INSUFFICIENT".equals(code)) {
+            return "لا يمكن تنفيذ الاسترداد النقدي: رصيد الصندوق المتاح أقل من مبلغ الاسترداد";
+        }
+        if ("SHIFT_CONFLICT".equals(code)) {
+            return "تعارض في حالة الوردية أو سبق إغلاقها؛ حدّث ملخص الوردية قبل إعادة المحاولة";
+        }
+        return safeMessage(exception, "تعذر قبول العملية");
     }
 
     private static JSONObject parsePayload(String payloadJson) {

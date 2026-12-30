@@ -52,6 +52,13 @@
         .btn-warning { background: var(--warning) !important; }
         .row { display: flex; gap: 10px; }
         .row > * { flex: 1; }
+        .shift-feedback { padding: 11px; margin: 10px 0 14px; border-radius: 8px; background: #eef3f5; color: #334155; font-size: 13px; line-height: 1.7; }
+        .shift-feedback.success { background: #e8f5e9; color: #1b5e20; }
+        .shift-feedback.error { background: #ffebee; color: #b71c1c; }
+        .shift-feedback.loading { background: #fff8e1; color: #795548; }
+        .shift-summary { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: #f5f7fa; color: #263238; font: 13px/1.8 Tahoma, sans-serif; }
+        .shift-action[disabled], button.action-btn:disabled { opacity: .58; cursor: wait; }
+
     </style>
 </head>
 <body>
@@ -64,6 +71,7 @@
 
     <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchTab('dashboard')">الرئيسية</button>
+        <button class="tab-btn" onclick="switchTab('workshift')">الوردية</button>
         <button class="tab-btn" onclick="switchTab('sales')">المبيعات</button>
         <button class="tab-btn" onclick="switchTab('inventory')">المخزون</button>
         <button class="tab-btn" onclick="switchTab('debts')">الديون والعملاء</button>
@@ -95,6 +103,40 @@
             </div>
         </div>
         <button class="action-btn" onclick="refreshDashboard()">تحديث المؤشرات</button>
+    </div>
+
+    <!-- إدارة الوردية عبر جسر Android غير المتزامن -->
+    <div id="workshift" class="section">
+        <h2>إدارة الوردية النقدية</h2>
+        <div id="shiftFeedback" class="shift-feedback" role="status" aria-live="polite">جاهز. تُنفذ العمليات على قاعدة Room عبر جسر Android.</div>
+        <div class="form-group">
+            <label for="shiftCashBoxId">معرّف الصندوق</label>
+            <input id="shiftCashBoxId" type="text" maxlength="128" placeholder="أدخل معرّف الصندوق">
+        </div>
+        <div class="form-group">
+            <label for="shiftOpeningCash">رصيد افتتاح الوردية</label>
+            <input id="shiftOpeningCash" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+        </div>
+        <button class="action-btn" id="btnOpenShift" type="button">فتح وردية</button>
+        <div class="form-group" style="margin-top:14px">
+            <label for="shiftId">معرّف الوردية</label>
+            <input id="shiftId" type="text" maxlength="128" placeholder="يُملأ تلقائياً بعد الفتح أو أدخله يدوياً">
+        </div>
+        <button class="action-btn" id="btnShiftSummary" type="button">تحديث ملخص الوردية</button>
+        <h2 style="margin-top:18px">فحص الاسترداد النقدي</h2>
+        <div class="form-group">
+            <label for="shiftRefundAmount">مبلغ الاسترداد</label>
+            <input id="shiftRefundAmount" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+        </div>
+        <button class="action-btn btn-warning" id="btnCheckRefund" type="button">فحص كفاية نقد الصندوق</button>
+        <h2 style="margin-top:18px">إغلاق الوردية</h2>
+        <div class="form-group">
+            <label for="shiftActualCash">النقد الفعلي عند الإغلاق</label>
+            <input id="shiftActualCash" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+        </div>
+        <button class="action-btn btn-danger" id="btnCloseShift" type="button">إغلاق الوردية</button>
+        <h2 style="margin-top:18px">ملخص الوردية من Room</h2>
+        <pre id="shiftSummary" class="shift-summary" aria-live="polite">لا يوجد ملخص محمّل.</pre>
     </div>
 
     <!-- 2. المبيعات -->
@@ -686,5 +728,165 @@
             });
         })();
     </script>
+ 
+    <script>
+        (function () {
+            const actionButtons = ['btnOpenShift', 'btnShiftSummary', 'btnCheckRefund', 'btnCloseShift'];
+            const feedback = document.getElementById('shiftFeedback');
+            const summary = document.getElementById('shiftSummary');
+            let requestInFlight = false;
+
+            function showFeedback(message, state) {
+                feedback.textContent = message;
+                feedback.className = 'shift-feedback' + (state ? ' ' + state : '');
+            }
+
+            function setActionsLocked(locked, activeId) {
+                actionButtons.forEach(id => {
+                    const button = document.getElementById(id);
+                    if (!button) return;
+                    if (locked) {
+                        if (!button.dataset.idleLabel) button.dataset.idleLabel = button.textContent;
+                        button.disabled = true;
+                        button.textContent = id === activeId ? 'جارٍ التنفيذ...' : button.dataset.idleLabel;
+                    } else {
+                        button.disabled = false;
+                        if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
+                    }
+                });
+            }
+
+            function newIdempotencyKey() {
+                if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                    return window.crypto.randomUUID();
+                }
+                return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                    const r = Math.floor(Math.random() * 16);
+                    return (c === 'x' ? r : (r & 3) | 8).toString(16);
+                });
+            }
+
+            function amountFrom(id, label) {
+                const raw = document.getElementById(id).value.trim();
+                const value = Number(raw);
+                if (!raw || !Number.isSafeInteger(value) || value < 0) {
+                    throw new Error('أدخل ' + label + ' كرقم صحيح غير سالب ضمن النطاق الآمن.');
+                }
+                return value;
+            }
+
+            function friendlyMessage(result) {
+                const messages = {
+                    SHIFT_CONFLICT: 'تعارض في حالة الوردية أو في طلب إغلاق مكرر بمحتوى مختلف. حدّث ملخص الوردية قبل إعادة المحاولة.',
+                    IDEMPOTENCY_CONFLICT: 'مفتاح منع التكرار مستخدم لطلب مختلف؛ لم تُكرر العملية.',
+                    CASH_REFUND_INSUFFICIENT: 'لا يمكن تنفيذ الاسترداد النقدي: رصيد الصندوق المتاح أقل من مبلغ الاسترداد.',
+                    ARITHMETIC_OVERFLOW: 'تعذر إكمال العملية لأن المبلغ تجاوز الحد الحسابي الآمن؛ لم تُعتمد العملية.',
+                    PERMISSION_DENIED: 'ليست لديك الصلاحية اللازمة لتنفيذ هذه العملية.',
+                    BRIDGE_UNAVAILABLE: 'جسر Android غير متاح حاليًا. لم تُنفذ العملية.',
+                    BRIDGE_CLOSED: 'خدمات Android غير متاحة حاليًا. أعد المحاولة بعد استقرار التطبيق.',
+                    INVALID_INPUT: result.message || 'راجع البيانات المدخلة ثم أعد المحاولة.',
+                    OPERATION_REJECTED: result.message || 'رفض النظام العملية؛ راجع حالة الوردية.',
+                    INTERNAL_ERROR: 'حدث خطأ داخلي؛ لم يتم اعتماد نجاح العملية.'
+                };
+                return messages[result.errorCode] || result.message || 'تعذر إكمال العملية.';
+            }
+
+            async function runShiftAction(buttonId, method, payload, onSuccess) {
+                if (requestInFlight) return;
+                requestInFlight = true;
+                setActionsLocked(true, buttonId);
+                showFeedback('جارٍ الاتصال بخدمات الوردية والتحقق من البيانات...', 'loading');
+                try {
+                    if (!window.MohasabatBridge || typeof window.MohasabatBridge[method] !== 'function') {
+                        throw new Error('جسر Android غير متاح في هذه الشاشة.');
+                    }
+                    const result = await window.MohasabatBridge[method](payload);
+                    if (!result || typeof result.ok !== 'boolean'
+                            || !Object.prototype.hasOwnProperty.call(result, 'data')
+                            || !Object.prototype.hasOwnProperty.call(result, 'errorCode')
+                            || !Object.prototype.hasOwnProperty.call(result, 'message')) {
+                        throw new Error('استجابة جسر Android غير مكتملة أو غير مفهومة.');
+                    }
+                    if (!result.ok) {
+                        showFeedback(friendlyMessage(result), 'error');
+                        return;
+                    }
+                    if (typeof onSuccess === 'function') onSuccess(result.data || {});
+                    showFeedback(result.message || 'تمت العملية بنجاح.', 'success');
+                } catch (error) {
+                    showFeedback(error && error.message ? error.message : 'تعذر الاتصال بخدمات الوردية.', 'error');
+                } finally {
+                    requestInFlight = false;
+                    setActionsLocked(false, null);
+                }
+            }
+
+            function renderShiftSummary(data) {
+                const date = value => value ? new Date(Number(value)).toLocaleString('ar') : '—';
+                const fields = [
+                    ['معرّف الوردية', data.shiftId],
+                    ['الحالة', data.status === 'OPEN' ? 'مفتوحة' : data.status === 'CLOSED' ? 'مغلقة' : data.status],
+                    ['الصندوق', data.cashBoxId],
+                    ['رصيد الافتتاح', data.openingCash],
+                    ['صافي الحركات النقدية', data.cashMovementNet],
+                    ['عدد الحركات النقدية', data.cashMovementCount],
+                    ['النقد المتوقع', data.expectedCash],
+                    ['النقد الفعلي', data.actualCash],
+                    ['عدد القيود المرحلة', data.postedJournalEntryCount],
+                    ['تاريخ الفتح', date(data.openedAt)],
+                    ['تاريخ الإغلاق', date(data.closedAt)]
+                ];
+                summary.textContent = fields.map(item => item[0] + ': '
+                    + (item[1] === null || item[1] === undefined ? '—' : String(item[1]))).join('\n');
+            }
+
+            document.getElementById('btnOpenShift').addEventListener('click', function () {
+                try {
+                    const cashBoxId = document.getElementById('shiftCashBoxId').value.trim();
+                    if (!cashBoxId) throw new Error('أدخل معرّف الصندوق.');
+                    const openingCash = amountFrom('shiftOpeningCash', 'رصيد الافتتاح');
+                    runShiftAction('btnOpenShift', 'openShift', {
+                        cashBoxId, openingCash, idempotencyKey: newIdempotencyKey()
+                    }, function (data) {
+                        document.getElementById('shiftId').value = data.shiftId || '';
+                        renderShiftSummary(data);
+                    });
+                } catch (error) { showFeedback(error.message, 'error'); }
+            });
+
+            document.getElementById('btnShiftSummary').addEventListener('click', function () {
+                const shiftId = document.getElementById('shiftId').value.trim();
+                if (!shiftId) { showFeedback('أدخل معرّف الوردية أولاً.', 'error'); return; }
+                runShiftAction('btnShiftSummary', 'getShiftSummary', {shiftId},
+                    renderShiftSummary);
+            });
+
+            document.getElementById('btnCheckRefund').addEventListener('click', function () {
+                try {
+                    const cashBoxId = document.getElementById('shiftCashBoxId').value.trim();
+                    if (!cashBoxId) throw new Error('أدخل معرّف الصندوق لفحص الرصيد.');
+                    const refundAmount = amountFrom('shiftRefundAmount', 'مبلغ الاسترداد');
+                    runShiftAction('btnCheckRefund', 'checkCashRefundAvailable',
+                        {cashBoxId, refundAmount}, function () {
+                            showFeedback('النقد المتاح في الصندوق يكفي لمبلغ الاسترداد المطلوب.', 'success');
+                        });
+                } catch (error) { showFeedback(error.message, 'error'); }
+            });
+
+            document.getElementById('btnCloseShift').addEventListener('click', function () {
+                try {
+                    const shiftId = document.getElementById('shiftId').value.trim();
+                    if (!shiftId) throw new Error('أدخل معرّف الوردية المراد إغلاقها.');
+                    const actualCash = amountFrom('shiftActualCash', 'النقد الفعلي');
+                    runShiftAction('btnCloseShift', 'closeShift', {
+                        shiftId, actualCash, idempotencyKey: newIdempotencyKey()
+                    }, function (data) {
+                        renderShiftSummary(data);
+                    });
+                } catch (error) { showFeedback(error.message, 'error'); }
+            });
+        })();
+    </script>
+
 </body>
 </html>

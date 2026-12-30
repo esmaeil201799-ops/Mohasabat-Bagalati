@@ -16,6 +16,34 @@ import static org.junit.Assert.assertFalse;
 @Config(sdk = 35)
 public class AccountingWebViewBridgeTest {
     @Test
+    public void arithmeticOverflowReturnsArabicFailureEnvelopeWithoutBreakingBridge() throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
+            JSONObject response = new JSONObject(bridge.calcWorkShiftMetrics(
+                    "{\\"openingCash\\":9223372036854775807,\\"receipts\\":1,"
+                            + "\\"payments\\":0,\\"cashRefunds\\":0,\\"actualCash\\":0}"));
+            assertFalse(response.getBoolean("ok"));
+            assertEquals("ARITHMETIC_OVERFLOW", response.getString("errorCode"));
+            assertEquals("تعذر إكمال العملية لأن المبلغ تجاوز الحد الحسابي الآمن؛ لم تُعتمد العملية",
+                    response.getString("message"));
+            assertEquals(JSONObject.NULL, response.get("data"));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void shiftConflictsAndInsufficientRefundCashHaveDistinctArabicCodes() {
+        assertEquals("SHIFT_CONFLICT", AccountingWebViewBridge.shiftFailureCode(
+                new IllegalStateException("الوردية مغلقة مسبقاً ولا يمكن إغلاقها مرة أخرى")));
+        assertEquals("SHIFT_CONFLICT", AccountingWebViewBridge.shiftFailureCode(
+                new IllegalStateException("تغيرت حالة الوردية بالتزامن؛ أعد القراءة")));
+        assertEquals("CASH_REFUND_INSUFFICIENT", AccountingWebViewBridge.shiftFailureCode(
+                new IllegalStateException("رصيد الصندوق غير كافٍ للرد النقدي")));
+    }
+
+    @Test
     public void reverseReturnRejectsBlankInputsWithStandardEnvelope() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
