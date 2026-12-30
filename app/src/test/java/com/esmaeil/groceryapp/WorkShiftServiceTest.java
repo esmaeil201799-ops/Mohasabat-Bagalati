@@ -2,6 +2,7 @@ package com.esmaeil.groceryapp;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
@@ -59,5 +60,11 @@ public class WorkShiftServiceTest {
         assertThrows(ArithmeticException.class, () -> WorkShiftService.difference(
                 Long.MIN_VALUE, Long.MAX_VALUE));
     }
+    @Test
+    public void cashierRoleCanManageItsOwnWorkShift() {
+        assertTrue(SessionManager.isAllowed(
+                AppUser.ROLE_CASHIER, SessionManager.Permission.MANAGE_WORK_SHIFT));
+    }
 }
+
 
