@@ -37,6 +37,8 @@ public final class OwnerWithdrawalService {
             String drawingsAccount = drawingsAccount(currencyCode);
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "مسحوبات مالك نقدية", "OWNER_WITHDRAWAL", idempotencyKey, amount);
+            entry.shiftId = WorkShiftService.findOpenShiftId(
+                    database, actor.userId, cashBox.cashBoxId);
             OwnerWithdrawal withdrawal = new OwnerWithdrawal();
             withdrawal.withdrawalId = UUID.randomUUID().toString();
             withdrawal.idempotencyKey = idempotencyKey;
@@ -51,6 +53,7 @@ public final class OwnerWithdrawalService {
             CashMovement movement = new CashMovement();
             movement.movementId = UUID.randomUUID().toString();
             movement.cashBoxId = cashBox.cashBoxId;
+            movement.shiftId = entry.shiftId;
             movement.referenceType = "OWNER_WITHDRAWAL";
             movement.referenceId = withdrawal.withdrawalId;
             movement.amount = -amount;

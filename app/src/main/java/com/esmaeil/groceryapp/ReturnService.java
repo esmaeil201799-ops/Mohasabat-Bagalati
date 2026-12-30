@@ -223,6 +223,8 @@ public final class ReturnService {
                     : Math.max(total, inventoryValueChange);
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "مرتجع " + invoiceId, returnInvoice.type, invoiceId, entryAmount);
+            entry.shiftId = cashBox == null ? null : WorkShiftService.findOpenShiftId(
+                    database, actor.userId, cashBox.cashBoxId);
             returnInvoice.journalEntryId = entry.entryId;
             for (InvoiceLine line : returnLines) {
                 line.invoiceId = invoiceId;
@@ -284,6 +286,9 @@ public final class ReturnService {
                             total > inventoryValueChange ? difference : 0));
                 }
             }
+            if (saleReturn && cashAmount > 0) {
+                new WorkShiftService(database).assertRefundAvailable(cashBox.cashBoxId, cashAmount);
+            }
             if (cashAmount > 0) {
                 Payment payment = new Payment();
                 payment.paymentId = UUID.randomUUID().toString();
@@ -302,6 +307,7 @@ public final class ReturnService {
                 CashMovement cashMovement = new CashMovement();
                 cashMovement.movementId = UUID.randomUUID().toString();
                 cashMovement.cashBoxId = cashBox.cashBoxId;
+                cashMovement.shiftId = entry.shiftId;
                 cashMovement.referenceType = returnInvoice.type;
                 cashMovement.referenceId = invoiceId;
                 cashMovement.amount = saleReturn ? -cashAmount : cashAmount;

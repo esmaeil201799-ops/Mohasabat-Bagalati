@@ -219,6 +219,8 @@ public final class SaleService {
             long debitTotal = FinancialMath.add(total, cost);
             JournalEntry journal = AccountingAccounts.newEntry(database,
                     "ترحيل فاتورة بيع " + invoiceId, "SALE", invoiceId, debitTotal);
+            journal.shiftId = cashBox == null ? null : WorkShiftService.findOpenShiftId(
+                    database, actor.userId, cashBox.cashBoxId);
             Invoice invoice = new Invoice();
             invoice.invoiceId = invoiceId;
             invoice.idempotencyKey = idempotencyKey;
@@ -326,6 +328,7 @@ public final class SaleService {
                     CashMovement cashMovement = new CashMovement();
                     cashMovement.movementId = UUID.randomUUID().toString();
                     cashMovement.cashBoxId = cashBox.cashBoxId;
+                    cashMovement.shiftId = journal.shiftId;
                     cashMovement.referenceType = "SALE";
                     cashMovement.referenceId = invoiceId;
                     cashMovement.amount = amountPaid;
@@ -335,6 +338,7 @@ public final class SaleService {
                     CashMovement tenderMovement = new CashMovement();
                     tenderMovement.movementId = UUID.randomUUID().toString();
                     tenderMovement.cashBoxId = cashBox.cashBoxId;
+                    tenderMovement.shiftId = journal.shiftId;
                     tenderMovement.referenceType = "SALE_TENDER";
                     tenderMovement.referenceId = invoiceId;
                     tenderMovement.amount = cashTendered;
@@ -344,6 +348,7 @@ public final class SaleService {
                         CashMovement changeMovement = new CashMovement();
                         changeMovement.movementId = UUID.randomUUID().toString();
                         changeMovement.cashBoxId = cashBox.cashBoxId;
+                    changeMovement.shiftId = journal.shiftId;
                         changeMovement.referenceType = "SALE_CHANGE";
                         changeMovement.referenceId = invoiceId;
                         changeMovement.amount = -cashChange;

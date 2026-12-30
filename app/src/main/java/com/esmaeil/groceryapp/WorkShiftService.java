@@ -28,6 +28,13 @@ public final class WorkShiftService {
         this.database = database;
     }
 
+    public static String findOpenShiftId(AppDatabase database, String userId, String cashBoxId) {
+        if (database == null || userId == null || userId.trim().isEmpty()
+                || cashBoxId == null || cashBoxId.trim().isEmpty()) return null;
+        WorkShift shift = database.erpDao().getOpenWorkShift(userId, cashBoxId);
+        return shift == null ? null : shift.shiftId;
+    }
+
     public WorkShift openShift(String cashBoxId, long openingCash) {
         requireDatabase();
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);

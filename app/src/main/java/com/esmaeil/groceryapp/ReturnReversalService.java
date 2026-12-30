@@ -88,6 +88,8 @@ public final class ReturnReversalService {
             JournalEntry reversalEntry = AccountingAccounts.newEntry(database,
                     "عكس مرتجع " + originalReturnInvoiceId,
                     reversalType, reversalInvoiceId, postedEntry.totalDebit);
+            reversalEntry.shiftId = returned.cashBoxId == null ? null
+                    : WorkShiftService.findOpenShiftId(database, actor.userId, returned.cashBoxId);
             reversalEntry.sourceType = "RETURN_REVERSAL";
             reversalEntry.sourceId = originalReturnInvoiceId;
             reversalEntry.referenceNumber = originalReturnInvoiceId;
@@ -275,6 +277,7 @@ public final class ReturnReversalService {
         CashMovement inverseMovement = new CashMovement();
         inverseMovement.movementId = UUID.randomUUID().toString();
         inverseMovement.cashBoxId = originalMovement.cashBoxId;
+        inverseMovement.shiftId = reversalEntry.shiftId;
         inverseMovement.referenceType = reversalInvoice.type;
         inverseMovement.referenceId = reversalInvoice.invoiceId;
         inverseMovement.amount = inverseAmount;

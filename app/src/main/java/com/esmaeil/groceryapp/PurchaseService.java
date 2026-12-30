@@ -144,6 +144,8 @@ public final class PurchaseService {
 
             JournalEntry entry = AccountingAccounts.newEntry(database,
                     "ترحيل فاتورة شراء " + invoiceId, "PURCHASE", invoiceId, total);
+            entry.shiftId = cashBox == null ? null : WorkShiftService.findOpenShiftId(
+                    database, actor.userId, cashBox.cashBoxId);
             Invoice invoice = new Invoice();
             invoice.invoiceId = invoiceId;
             invoice.idempotencyKey = idempotencyKey;
@@ -213,6 +215,7 @@ public final class PurchaseService {
                 CashMovement cashMovement = new CashMovement();
                 cashMovement.movementId = UUID.randomUUID().toString();
                 cashMovement.cashBoxId = cashBox.cashBoxId;
+                cashMovement.shiftId = entry.shiftId;
                 cashMovement.referenceType = "PURCHASE";
                 cashMovement.referenceId = invoiceId;
                 cashMovement.amount = -paid;
