@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>محاسبة بقالتي 2.0 - النظام التجاري المتكامل</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <style>
         :root {
             --primary: #2E7D32;
@@ -54,6 +55,7 @@
     </style>
 </head>
 <body>
+    <div role="status" style="padding:10px;margin-bottom:12px;border-radius:8px;background:#fff3cd;color:#664d03;font-size:13px">تنبيه: البيانات القديمة المعروضة في هذه الصفحة محفوظة محليًا في المتصفح، وهي منفصلة عن قاعدة بيانات Room ولا تُعد أرصدة محاسبية معتمدة.</div>
 
     <header>
         <h1>محاسبة بقالتي 2.0</h1>
@@ -577,6 +579,61 @@
         window.onload = function() {
             refreshAllData();
         };
+    </script>
+
+    <script>
+        (function () {
+            function invokeNative(method, args) {
+                try {
+                    if (!window.MohasabatAndroid || typeof window.MohasabatAndroid[method] !== 'function') {
+                        throw new Error('جسر Android غير متاح في هذه الشاشة');
+                    }
+                    const result = JSON.parse(window.MohasabatAndroid[method].apply(
+                        window.MohasabatAndroid, args));
+                    if (!result.ok) {
+                        alert(result.message || 'رفض النظام تنفيذ العملية');
+                    } else {
+                        alert(result.message || 'تمت العملية بنجاح');
+                    }
+                    return result;
+                } catch (error) {
+                    const result = {
+                        ok: false,
+                        data: null,
+                        errorCode: 'BRIDGE_UNAVAILABLE',
+                        message: error && error.message ? error.message : 'تعذر الاتصال بخدمات Android'
+                    };
+                    alert(result.message);
+                    return result;
+                }
+            }
+
+            window.MohasabatBridge = Object.freeze({
+                reverseReturn: function (originalReturnInvoiceId, reason, idempotencyKey) {
+                    return invokeNative('reverseReturn', [
+                        originalReturnInvoiceId, reason, idempotencyKey
+                    ]);
+                },
+                calcWorkShiftMetrics: function (payloadJson) {
+                    const serialized = typeof payloadJson === 'string'
+                        ? payloadJson : JSON.stringify(payloadJson);
+                    const result = invokeNative('calcWorkShiftMetrics', [serialized]);
+                    if (result.ok && result.data) {
+                        const data = result.data;
+                        const labels = {
+                            SHORTAGE: 'عجز',
+                            SURPLUS: 'زيادة',
+                            MATCHED: 'مطابق'
+                        };
+                        alert('النقد المتوقع: ' + data.expectedCash
+                            + '\nالنقد الفعلي: ' + data.actualCash
+                            + '\nالفرق: ' + data.differenceAmount
+                            + ' (' + (labels[data.differenceType] || data.differenceType) + ')');
+                    }
+                    return result;
+                }
+            });
+        })();
     </script>
 </body>
 </html>

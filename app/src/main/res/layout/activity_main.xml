@@ -183,6 +183,11 @@
             android:layout_height="wrap_content"
             android:text="العملاء والموردون" />
         <Button
+            android:id="@+id/btnOpenWebAccounting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="واجهة المحاسبة التجريبية (WebView)" />
+        <Button
             android:id="@+id/btnAccountingOperations"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
