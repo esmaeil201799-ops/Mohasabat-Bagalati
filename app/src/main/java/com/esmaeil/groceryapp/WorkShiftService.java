@@ -37,7 +37,7 @@ public final class WorkShiftService {
 
     public WorkShift openShift(String cashBoxId, long openingCash) {
         requireDatabase();
-        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (cashBoxId == null || cashBoxId.trim().isEmpty() || openingCash < 0) {
             throw new IllegalArgumentException("الصندوق ورصيد الافتتاح غير صالحين");
         }
@@ -80,7 +80,7 @@ public final class WorkShiftService {
                                             String referenceId, long amount,
                                             String idempotencyKey) {
         requireDatabase();
-        SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);
+        SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (shiftId == null || shiftId.trim().isEmpty()
                 || referenceType == null || referenceType.trim().isEmpty()
                 || referenceId == null || referenceId.trim().isEmpty()
@@ -127,7 +127,7 @@ public final class WorkShiftService {
 
     public WorkShift closeShift(String shiftId, long actualCash) {
         requireDatabase();
-        SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);
+        SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (shiftId == null || shiftId.trim().isEmpty() || actualCash < 0) {
             throw new IllegalArgumentException("الوردية والرصيد الفعلي مطلوبان");
         }
