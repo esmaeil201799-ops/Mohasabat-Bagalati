@@ -1465,6 +1465,114 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void sevenAccountingServicesAttachTheirCashOperationsToTheActiveShift() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    10_000, MoneyCurrency.YER, "shift-services-opening-cash");
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShift shift = new WorkShiftService(database).openShift(
+                    cashBox.cashBoxId, 10_000);
+
+            insertInventoryItem(database, "shift-sale-item", 2, 10, 100);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine("shift-sale-item", 1)),
+                    MoneyCurrency.YER, "shift-services-sale");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(sale.journalEntryId).shiftId);
+
+            insertInventoryItem(database, "shift-purchase-item", 0, 0, 100);
+            BusinessPartner supplier = createPartner(
+                    database, "shift-services-supplier", BusinessPartner.TYPE_SUPPLIER);
+            Invoice purchase = new PurchaseService(database).postPurchase(
+                    supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(
+                            "shift-purchase-item", 2, 50)),
+                    0, 0, MoneyCurrency.YER, "shift-services-purchase");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(purchase.journalEntryId).shiftId);
+
+            Payment payment = new PaymentService(database).postSupplierPayment(
+                    purchase.invoiceId, 50, "shift-services-payment");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(payment.journalEntryId).shiftId);
+
+            InvoiceLine saleLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(
+                    sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            saleLine.lineId, 1, true)),
+                    "shift-services-return");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(returned.journalEntryId).shiftId);
+
+            Invoice reversal = new ReturnReversalService(database).reverse(
+                    returned.invoiceId, "اختبار ربط الوردية", "shift-services-return-reversal");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(reversal.journalEntryId).shiftId);
+
+            Expense expense = new ExpenseService(database).postExpense(
+                    "مصروف اختبار الوردية", 25, MoneyCurrency.YER, "shift-services-expense");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(expense.journalEntryId).shiftId);
+
+            OwnerWithdrawal withdrawal = new OwnerWithdrawalService(database).withdrawCash(
+                    25, MoneyCurrency.YER, "shift-services-withdrawal");
+            assertEquals(shift.shiftId,
+                    database.accountDao().getJournalEntry(withdrawal.journalEntryId).shiftId);
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void workShiftOpenAndCloseIdempotencyAreStoredInsideTheirTransactions() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            CashBox cashBox = AccountingAccounts.cashBox(
+                    database, MoneyCurrency.YER, System.currentTimeMillis());
+            WorkShiftService service = new WorkShiftService(database);
+            String openKey = "123e4567-e89b-12d3-a456-426614174001";
+            String openFingerprint = "cashBoxId=" + cashBox.cashBoxId + ";openingCash=500";
+            WorkShift first = service.openShift(
+                    cashBox.cashBoxId, 500, openKey, openFingerprint);
+            WorkShift retry = service.openShift(
+                    cashBox.cashBoxId, 500, openKey, openFingerprint);
+            assertEquals(first.shiftId, retry.shiftId);
+            boolean openConflict = false;
+            try {
+                service.openShift(cashBox.cashBoxId, 501, openKey,
+                        "cashBoxId=" + cashBox.cashBoxId + ";openingCash=501");
+            } catch (IllegalStateException expected) {
+                openConflict = true;
+            }
+            assertTrue(openConflict);
+
+            String closeKey = "123e4567-e89b-12d3-a456-426614174002";
+            String closeFingerprint = "shiftId=" + first.shiftId + ";actualCash=500";
+            WorkShift closed = service.closeShift(first.shiftId, 500, closeKey, closeFingerprint);
+            WorkShift closeRetry = service.closeShift(
+                    first.shiftId, 500, closeKey, closeFingerprint);
+            assertEquals("CLOSED", closed.status);
+            assertEquals(closed.shiftId, closeRetry.shiftId);
+            boolean closeConflict = false;
+            try {
+                service.closeShift(first.shiftId, 501, closeKey,
+                        "shiftId=" + first.shiftId + ";actualCash=501");
+            } catch (IllegalStateException expected) {
+                closeConflict = true;
+            }
+            assertTrue(closeConflict);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void operatingExpensesAndOwnerWithdrawalsRemainDistinct() {
         AppDatabase database = openDatabase();
         try {
