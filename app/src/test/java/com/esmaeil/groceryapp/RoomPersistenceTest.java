@@ -1722,7 +1722,8 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals() {
+    public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals()
+            throws IOException {
         createVersionTwelveDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
                 context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
