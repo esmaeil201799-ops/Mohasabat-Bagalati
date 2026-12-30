@@ -36,6 +36,12 @@ public final class WorkShiftService {
     }
 
     public WorkShift openShift(String cashBoxId, long openingCash) {
+        return openShift(cashBoxId, openingCash, null, null);
+    }
+
+    /** Persists the idempotency record in the same Room transaction as shift creation. */
+    public WorkShift openShift(String cashBoxId, long openingCash,
+                               String idempotencyKey, String fingerprint) {
         requireDatabase();
         AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (cashBoxId == null || cashBoxId.trim().isEmpty() || openingCash < 0) {
@@ -43,6 +49,12 @@ public final class WorkShiftService {
         }
         WorkShift[] result = new WorkShift[1];
         database.runInTransaction(() -> {
+            String previousId = readShiftIdempotency(idempotencyKey, "OPEN", fingerprint);
+            if (previousId != null) {
+                result[0] = database.erpDao().getWorkShift(previousId);
+                if (result[0] == null) throw new IllegalStateException("سجل منع التكرار يشير إلى وردية غير موجودة");
+                return;
+            }
             CashBox cashBox = database.erpDao().getCashBox(cashBoxId);
             if (cashBox == null || !cashBox.isActive) {
                 throw new IllegalArgumentException("الصندوق غير موجود أو غير نشط");
@@ -53,6 +65,7 @@ public final class WorkShiftService {
                     throw new IllegalStateException("للمستخدم وردية مفتوحة بالفعل برصيد افتتاح مختلف");
                 }
                 result[0] = existing;
+                saveShiftIdempotency(idempotencyKey, "OPEN", fingerprint, existing.shiftId);
                 return;
             }
             WorkShift shift = new WorkShift();
@@ -72,6 +85,7 @@ public final class WorkShiftService {
             } else {
                 result[0] = database.erpDao().getWorkShift(shift.shiftId);
             }
+            saveShiftIdempotency(idempotencyKey, "OPEN", fingerprint, result[0].shiftId);
         });
         return result[0];
     }
@@ -89,6 +103,12 @@ public final class WorkShiftService {
         }
         CashMovement[] result = new CashMovement[1];
         database.runInTransaction(() -> {
+            String previousId = readShiftIdempotency(idempotencyKey, "CLOSE", fingerprint);
+            if (previousId != null) {
+                result[0] = database.erpDao().getWorkShift(previousId);
+                if (result[0] == null) throw new IllegalStateException("سجل منع التكرار يشير إلى وردية غير موجودة");
+                return;
+            }
             WorkShift shift = database.erpDao().getWorkShift(shiftId);
             if (shift == null) throw new IllegalArgumentException("الوردية غير موجودة");
             if (!"OPEN".equals(shift.status)) {
@@ -126,6 +146,12 @@ public final class WorkShiftService {
     }
 
     public WorkShift closeShift(String shiftId, long actualCash) {
+        return closeShift(shiftId, actualCash, null, null);
+    }
+
+    /** Persists the idempotency record in the same Room transaction as shift closure. */
+    public WorkShift closeShift(String shiftId, long actualCash,
+                                String idempotencyKey, String fingerprint) {
         requireDatabase();
         SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (shiftId == null || shiftId.trim().isEmpty() || actualCash < 0) {
@@ -146,8 +172,39 @@ public final class WorkShiftService {
                 throw new IllegalStateException("تغيرت حالة الوردية بالتزامن؛ أعد القراءة");
             }
             result[0] = database.erpDao().getWorkShift(shiftId);
+            saveShiftIdempotency(idempotencyKey, "CLOSE", fingerprint, result[0].shiftId);
         });
         return result[0];
+    }
+
+    private String readShiftIdempotency(String key, String operation, String fingerprint) {
+        if (key == null) return null;
+        String saved = database.erpDao().getSetting("workshift:idempotency:" + key);
+        if (saved == null) return null;
+        try {
+            org.json.JSONObject value = new org.json.JSONObject(saved);
+            if (!operation.equals(value.getString("operation"))
+                    || !fingerprint.equals(value.getString("fingerprint"))) {
+                throw new IllegalStateException("مفتاح منع التكرار مستخدم لطلب وردية مختلف");
+            }
+            return value.getString("shiftId");
+        } catch (org.json.JSONException exception) {
+            throw new IllegalStateException("سجل منع التكرار للوردية غير صالح", exception);
+        }
+    }
+
+    private void saveShiftIdempotency(String key, String operation,
+                                      String fingerprint, String shiftId) {
+        if (key == null) return;
+        try {
+            org.json.JSONObject value = new org.json.JSONObject();
+            value.put("operation", operation);
+            value.put("fingerprint", fingerprint);
+            value.put("shiftId", shiftId);
+            database.erpDao().putSetting("workshift:idempotency:" + key, value.toString());
+        } catch (org.json.JSONException exception) {
+            throw new IllegalStateException("تعذر حفظ مفتاح منع التكرار", exception);
+        }
     }
 
     private static boolean sameMovement(CashMovement left, CashMovement right) {
