@@ -20,9 +20,13 @@ public class AccountingWebViewBridgeTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
-            JSONObject response = new JSONObject(bridge.calcWorkShiftMetrics(
-                    "{\\"openingCash\\":9223372036854775807,\\"receipts\\":1,"
-                            + "\\"payments\\":0,\\"cashRefunds\\":0,\\"actualCash\\":0}"));
+            JSONObject payload = new JSONObject();
+            payload.put("openingCash", Long.MAX_VALUE);
+            payload.put("receipts", 1);
+            payload.put("payments", 0);
+            payload.put("cashRefunds", 0);
+            payload.put("actualCash", 0);
+            JSONObject response = new JSONObject(bridge.calcWorkShiftMetrics(payload.toString()));
             assertFalse(response.getBoolean("ok"));
             assertEquals("ARITHMETIC_OVERFLOW", response.getString("errorCode"));
             assertEquals("تعذر إكمال العملية لأن المبلغ تجاوز الحد الحسابي الآمن؛ لم تُعتمد العملية",
