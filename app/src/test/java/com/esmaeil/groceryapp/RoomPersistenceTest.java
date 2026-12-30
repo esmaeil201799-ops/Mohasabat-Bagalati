@@ -1723,56 +1723,29 @@ public class RoomPersistenceTest {
 
     @Test
     public void migrationElevenToTwelvePreservesRowsAddsNullableFieldsAndRejectsDuplicateReversals() {
-        context.deleteDatabase(MIGRATION_DATABASE);
-        AppDatabase seed = AppDatabase.open(context, MIGRATION_DATABASE);
-        try {
-            InventoryItem item = new InventoryItem();
-            item.itemId = "migration-11-stock";
-            item.itemName = "Legacy stock";
-            item.quantity = 7;
-            item.quantityScaled = 7_000_000L;
-            item.purchasePriceAverage = 23;
-            item.sellingPrice = 30;
-            seed.inventoryDao().insertItem(item);
-
-            StockMovement movement = new StockMovement();
-            movement.movementId = "migration-11-movement";
-            movement.itemId = item.itemId;
-            movement.referenceId = "legacy-reference";
-            movement.movementType = "LEGACY";
-            movement.quantityChange = 2;
-            movement.quantityChangeScaled = 2_000_000L;
-            movement.costAtTheTime = 23;
-            movement.currencyCode = MoneyCurrency.YER;
-            movement.date = "2026-12-28";
-            seed.inventoryDao().insertMovement(movement);
-
-            Invoice original = new Invoice();
-            original.invoiceId = "migration-11-original-return";
-            original.idempotencyKey = "migration-11-original-key";
-            original.requestFingerprint = "migration-11-original";
-            original.type = "SALE_RETURN";
-            original.issuedAt = 100;
-            original.currencyCode = MoneyCurrency.YER;
-            original.status = "POSTED";
-            seed.erpDao().insertInvoice(original);
-
-            Invoice reversalInvoice = new Invoice();
-            reversalInvoice.invoiceId = "migration-11-reversal-invoice";
-            reversalInvoice.idempotencyKey = "migration-11-reversal-key";
-            reversalInvoice.requestFingerprint = "migration-11-reversal";
-            reversalInvoice.type = "SALE_RETURN_REVERSAL";
-            reversalInvoice.issuedAt = 101;
-            reversalInvoice.currencyCode = MoneyCurrency.YER;
-            reversalInvoice.status = "POSTED";
-            seed.erpDao().insertInvoice(reversalInvoice);
-        } finally {
-            seed.close();
-        }
-
+        createVersionTwelveDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
                 context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
                 SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO inventory_items "
+                + "(itemId, itemName, quantity, quantityScaled, purchasePriceAverage, "
+                + "sellingPrice, minStockAlert) "
+                + "VALUES ('migration-11-stock', 'Legacy stock', 7, 7000000, 23, 30, 0)");
+        legacy.execSQL("INSERT INTO stock_movements "
+                + "(movementId, itemId, referenceId, movementType, quantityChange, "
+                + "quantityChangeScaled, costAtTheTime, currencyCode, date) "
+                + "VALUES ('migration-11-movement', 'migration-11-stock', "
+                + "'legacy-reference', 'LEGACY', 2, 2000000, 23, 'YER', '2026-12-28')");
+        legacy.execSQL("INSERT INTO invoices "
+                + "(invoiceId, idempotencyKey, requestFingerprint, type, issuedAt, "
+                + "subtotal, discount, total, paid, status) VALUES "
+                + "('migration-11-original-return', 'migration-11-original-key', "
+                + "'migration-11-original', 'SALE_RETURN', 100, 0, 0, 0, 0, 'POSTED')");
+        legacy.execSQL("INSERT INTO invoices "
+                + "(invoiceId, idempotencyKey, requestFingerprint, type, issuedAt, "
+                + "subtotal, discount, total, paid, status) VALUES "
+                + "('migration-11-reversal-invoice', 'migration-11-reversal-key', "
+                + "'migration-11-reversal', 'SALE_RETURN_REVERSAL', 101, 0, 0, 0, 0, 'POSTED')");
         try {
             legacy.execSQL("DROP TABLE return_reversals");
             legacy.execSQL("DROP INDEX index_journal_entries_sourceType");
