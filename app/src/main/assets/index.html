@@ -631,6 +631,22 @@
                             + ' (' + (labels[data.differenceType] || data.differenceType) + ')');
                     }
                     return result;
+                },
+                openShift: function (payload) {
+                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+                    return invokeNative('openShift', [serialized]);
+                },
+                checkCashRefundAvailable: function (payload) {
+                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+                    return invokeNative('checkCashRefundAvailable', [serialized]);
+                },
+                closeShift: function (payload) {
+                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+                    return invokeNative('closeShift', [serialized]);
+                },
+                getShiftSummary: function (payload) {
+                    const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+                    return invokeNative('getShiftSummary', [serialized]);
                 }
             });
         })();
