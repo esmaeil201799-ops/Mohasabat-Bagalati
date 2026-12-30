@@ -28,6 +28,22 @@ public final class WorkShiftService {
         this.database = database;
     }
 
+    /** Returns a shift only when every cash movement in one transaction shares it. */
+    public static String resolveCommonShiftId(String... shiftIds) {
+        if (shiftIds == null || shiftIds.length == 0) return null;
+        String commonShiftId = null;
+        for (String shiftId : shiftIds) {
+            if (shiftId == null || shiftId.trim().isEmpty()) return null;
+            String normalized = shiftId.trim();
+            if (commonShiftId == null) {
+                commonShiftId = normalized;
+            } else if (!commonShiftId.equals(normalized)) {
+                return null;
+            }
+        }
+        return commonShiftId;
+    }
+
     public static String findOpenShiftId(AppDatabase database, String userId, String cashBoxId) {
         if (database == null || userId == null || userId.trim().isEmpty()
                 || cashBoxId == null || cashBoxId.trim().isEmpty()) return null;
