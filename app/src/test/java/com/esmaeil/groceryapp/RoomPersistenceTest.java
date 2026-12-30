@@ -3532,61 +3532,6 @@ public class RoomPersistenceTest {
         legacyDatabase.close();
     }
 
-    private void createVersionThirteenDatabase() throws IOException {
-        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 13) {
-            @Override
-            public void onCreate(SQLiteDatabase database) {
-                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
-                        .getResourceAsStream(
-                                "com.esmaeil.groceryapp.AppDatabase/13.json")) {
-                    if (schemaStream == null) {
-                        throw new IOException("Room version 13 schema resource is missing");
-                    }
-                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    while ((read = schemaStream.read(buffer)) != -1) {
-                        schemaBytes.write(buffer, 0, read);
-                    }
-                    JSONObject exported = new JSONObject(
-                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
-                    JSONObject schema = exported.getJSONObject("database");
-                    org.json.JSONArray entities = schema.getJSONArray("entities");
-                    for (int index = 0; index < entities.length(); index++) {
-                        JSONObject entity = entities.getJSONObject(index);
-                        database.execSQL(entity.getString("createSql").replace(
-                                "${TABLE_NAME}", entity.getString("tableName")));
-                    }
-                    for (int index = 0; index < entities.length(); index++) {
-                        org.json.JSONArray indices = entities.getJSONObject(index)
-                                .optJSONArray("indices");
-                        if (indices == null) continue;
-                        for (int indexInEntity = 0; indexInEntity < indices.length();
-                             indexInEntity++) {
-                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
-                            database.execSQL(entityIndex.getString("createSql").replace(
-                                    "${TABLE_NAME}", entities.getJSONObject(index)
-                                            .getString("tableName")));
-                        }
-                    }
-                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
-                    for (int index = 0; index < setupQueries.length(); index++) {
-                        database.execSQL(setupQueries.getString(index));
-                    }
-                } catch (IOException | org.json.JSONException exception) {
-                    throw new IllegalStateException("Could not create exported Room v13 schema",
-                            exception);
-                }
-            }
-
-            @Override
-            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-                throw new IllegalStateException("Unexpected legacy test database upgrade");
-            }
-        };
-        legacyDatabase.getWritableDatabase();
-        legacyDatabase.close();
-    }
 
 
     private void createVersionThirteenDatabase() throws IOException {
