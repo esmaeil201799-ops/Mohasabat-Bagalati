@@ -3388,6 +3388,94 @@ public class RoomPersistenceTest {
         }
     }
 
+
+    @Test
+    public void migrationThirteenToFourteenAddsOutboxWithoutChangingHistoricalRows()
+            throws IOException {
+        createVersionThirteenDatabase();
+        SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO app_users "
+                + "(userId, username, role, isActive, createdAt) "
+                + "VALUES ('migration-13-user', 'migration-13-user', 'OWNER', 1, 100)");
+        legacy.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) "
+                + "VALUES ('migration-13-cash', 'Migration cash', 'YER', 1, 100)");
+        legacy.execSQL("INSERT INTO work_shifts "
+                + "(shiftId, userId, cashBoxId, openedAt, openingCash, status) "
+                + "VALUES ('migration-13-shift', 'migration-13-user', "
+                + "'migration-13-cash', 100, 500, 'OPEN')");
+        legacy.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                + "VALUES ('migration-13-cash-movement', 'migration-13-cash', "
+                + "'LEGACY', 'legacy-cash', 125, 110, NULL)");
+        legacy.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                + "VALUES ('migration-13-journal', '2026-12-30', 'Legacy journal', "
+                + "'LEGACY', 'legacy-journal', 'LEGACY', 'legacy-source', "
+                + "'LEGACY-13', 125, 125, 0, NULL)");
+        legacy.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            assertEquals(14, database.getVersion());
+            assertEquals(1, countRows(migrated, "cash_movements"));
+            assertEquals(1, countRows(migrated, "journal_entries"));
+            try (Cursor historical = database.query(
+                    "SELECT shiftId FROM cash_movements WHERE movementId = 'migration-13-cash-movement'")) {
+                assertTrue(historical.moveToFirst());
+                assertTrue(historical.isNull(0));
+            }
+            try (Cursor historical = database.query(
+                    "SELECT shiftId FROM journal_entries WHERE entryId = 'migration-13-journal'")) {
+                assertTrue(historical.moveToFirst());
+                assertTrue(historical.isNull(0));
+            }
+            assertEquals(0, migrated.outboxDao().count());
+
+            OutboxService service = new OutboxService(migrated);
+            OutboxEvent first = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 200);
+            assertEquals(1L, first.sequence);
+            assertEquals("PENDING", first.state);
+            assertEquals(64, first.payloadHash.length());
+
+            OutboxEvent retry = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 201);
+            assertEquals(first.eventId, retry.eventId);
+            assertEquals(1, migrated.outboxDao().count());
+
+            boolean differentPayloadRejected = false;
+            try {
+                service.enqueue("tenant-a", "branch-a", "device-a",
+                        "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                        "idem-shared", "{\"total\":126}", 202);
+            } catch (IllegalStateException expected) {
+                differentPayloadRejected = true;
+            }
+            assertTrue(differentPayloadRejected);
+            assertEquals(1, migrated.outboxDao().count());
+
+            OutboxEvent next = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_UPDATED", 1,
+                    "idem-next", "{\"total\":130}", 203);
+            assertEquals(2L, next.sequence);
+
+            OutboxEvent otherTenant = service.enqueue("tenant-b", "branch-b", "device-b",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 204);
+            assertEquals(1L, otherTenant.sequence);
+            assertEquals(3, migrated.outboxDao().count());
+        } finally {
+            migrated.close();
+        }
+    }
+
     private void createVersionTwelveDatabase() throws IOException {
         SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 12) {
             @Override
@@ -3443,5 +3531,119 @@ public class RoomPersistenceTest {
         legacyDatabase.getWritableDatabase();
         legacyDatabase.close();
     }
+
+    private void createVersionThirteenDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 13) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream(
+                                "com.esmaeil.groceryapp.AppDatabase/13.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 13 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) {
+                        schemaBytes.write(buffer, 0, read);
+                    }
+                    JSONObject exported = new JSONObject(
+                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index)
+                                .optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int indexInEntity = 0; indexInEntity < indices.length();
+                             indexInEntity++) {
+                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index)
+                                            .getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setupQueries.length(); index++) {
+                        database.execSQL(setupQueries.getString(index));
+                    }
+                } catch (IOException | org.json.JSONException exception) {
+                    throw new IllegalStateException("Could not create exported Room v13 schema",
+                            exception);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy test database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
+    }
+
+
+    private void createVersionThirteenDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 13) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream(
+                                "com.esmaeil.groceryapp.AppDatabase/13.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 13 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) {
+                        schemaBytes.write(buffer, 0, read);
+                    }
+                    JSONObject exported = new JSONObject(
+                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index)
+                                .optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int indexInEntity = 0; indexInEntity < indices.length();
+                             indexInEntity++) {
+                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index)
+                                            .getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setupQueries.length(); index++) {
+                        database.execSQL(setupQueries.getString(index));
+                    }
+                } catch (IOException | org.json.JSONException exception) {
+                    throw new IllegalStateException("Could not create exported Room v13 schema",
+                            exception);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy test database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
+    }
+
 
 }
