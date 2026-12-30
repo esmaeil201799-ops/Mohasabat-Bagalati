@@ -2077,6 +2077,135 @@ public class RoomPersistenceTest {
         }
     }
 
+
+    @Test
+    public void migrationTenToThirteenPreservesAccountingInventoryAndHistoricalNullShiftLinks()
+            throws IOException {
+        createVersionTwelveDatabase();
+        SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO inventory_items "
+                + "(itemId, itemName, barcode, quantity, quantityScaled, "
+                + "purchasePriceAverage, sellingPrice, minStockAlert) VALUES "
+                + "('migration-10-stock', 'Legacy v10 stock', 'legacy-v10-barcode', "
+                + "7, 7000000, 23, 30, 0)");
+        legacy.execSQL("INSERT INTO stock_movements "
+                + "(movementId, itemId, referenceId, movementType, quantityChange, "
+                + "quantityChangeScaled, costAtTheTime, date) VALUES "
+                + "('migration-10-movement', 'migration-10-stock', 'legacy-v10-ref', "
+                + "'LEGACY', 2, 2000000, 23, '2026-12-01')");
+        legacy.execSQL("INSERT INTO accounts "
+                + "(accountId, accountName, accountType, balance) VALUES "
+                + "('migration-10-debit', 'Legacy debit', 'ASSET', 425), "
+                + "('migration-10-credit', 'Legacy credit', 'LIABILITY', -425)");
+        legacy.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, "
+                + "totalDebit, totalCredit, isPosted) VALUES "
+                + "('migration-10-entry', '2026-12-01', 'Legacy v10 journal', "
+                + "'LEGACY', 'legacy-v10-entry', 425, 425, 0)");
+        legacy.execSQL("INSERT INTO journal_lines "
+                + "(lineId, entryId, accountId, debit, credit) VALUES "
+                + "('migration-10-line-debit', 'migration-10-entry', "
+                + "'migration-10-debit', 425, 0), "
+                + "('migration-10-line-credit', 'migration-10-entry', "
+                + "'migration-10-credit', 0, 425)");
+        legacy.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) VALUES "
+                + "('migration-10-cash', 'Legacy cash', 'YER', 1, 100)");
+        legacy.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt) VALUES "
+                + "('migration-10-cash-movement', 'migration-10-cash', "
+                + "'LEGACY', 'legacy-v10-cash', 125, 110)");
+
+        // Reconstruct a genuine version-10 shape from the exported v12 fixture:
+        // remove only columns/tables introduced by migrations 10->11 and 11->12.
+        legacy.execSQL("DROP TABLE return_reversals");
+        legacy.execSQL("DROP INDEX index_journal_entries_sourceType");
+        legacy.execSQL("DROP INDEX index_journal_entries_sourceId");
+        legacy.execSQL("DROP INDEX index_journal_entries_referenceNumber");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceType");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceId");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN referenceNumber");
+        legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostBefore");
+        legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostAfter");
+        legacy.execSQL("DROP TABLE item_barcodes");
+        legacy.execSQL("ALTER TABLE invoice_lines DROP COLUMN selectedUnitId");
+        legacy.execSQL("ALTER TABLE invoice_lines DROP COLUMN selectedUnitName");
+        legacy.execSQL("ALTER TABLE unit_conversions DROP COLUMN isActive");
+        legacy.execSQL("PRAGMA user_version = 10");
+        legacy.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            assertEquals(13, database.getVersion());
+            assertEquals(1, countRows(migrated, "inventory_items"));
+            assertEquals(1, countRows(migrated, "stock_movements"));
+            assertEquals(2, countRows(migrated, "accounts"));
+            assertEquals(1, countRows(migrated, "journal_entries"));
+            assertEquals(2, countRows(migrated, "journal_lines"));
+            assertEquals(1, countRows(migrated, "cash_movements"));
+
+            try (Cursor stock = database.query(
+                    "SELECT quantity, quantityScaled, purchasePriceAverage "
+                            + "FROM inventory_items WHERE itemId = 'migration-10-stock'")) {
+                assertTrue(stock.moveToFirst());
+                assertEquals(7L, stock.getLong(0));
+                assertEquals(7_000_000L, stock.getLong(1));
+                assertEquals(23L, stock.getLong(2));
+            }
+            try (Cursor movements = database.query(
+                    "SELECT quantityChange, quantityChangeScaled FROM stock_movements "
+                            + "WHERE movementId = 'migration-10-movement'")) {
+                assertTrue(movements.moveToFirst());
+                assertEquals(2L, movements.getLong(0));
+                assertEquals(2_000_000L, movements.getLong(1));
+            }
+            try (Cursor balances = database.query(
+                    "SELECT SUM(balance) FROM accounts WHERE accountId LIKE 'migration-10-%'")) {
+                assertTrue(balances.moveToFirst());
+                assertEquals(0L, balances.getLong(0));
+            }
+            try (Cursor journal = database.query(
+                    "SELECT totalDebit, totalCredit, shiftId FROM journal_entries "
+                            + "WHERE entryId = 'migration-10-entry'")) {
+                assertTrue(journal.moveToFirst());
+                assertEquals(425L, journal.getLong(0));
+                assertEquals(425L, journal.getLong(1));
+                assertTrue(journal.isNull(2));
+            }
+            try (Cursor lines = database.query(
+                    "SELECT SUM(debit), SUM(credit) FROM journal_lines "
+                            + "WHERE entryId = 'migration-10-entry'")) {
+                assertTrue(lines.moveToFirst());
+                assertEquals(425L, lines.getLong(0));
+                assertEquals(425L, lines.getLong(1));
+            }
+            try (Cursor cash = database.query(
+                    "SELECT amount, shiftId FROM cash_movements "
+                            + "WHERE movementId = 'migration-10-cash-movement'")) {
+                assertTrue(cash.moveToFirst());
+                assertEquals(125L, cash.getLong(0));
+                assertTrue(cash.isNull(1));
+            }
+            assertEquals(1, countRows(migrated, "item_barcodes"));
+
+            boolean invalidShiftRejected = false;
+            try {
+                database.execSQL("INSERT INTO cash_movements "
+                        + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                        + "VALUES ('migration-10-invalid-shift', 'migration-10-cash', "
+                        + "'TEST', 'invalid-shift', 1, 120, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                invalidShiftRejected = true;
+            }
+            assertTrue(invalidShiftRejected);
+        } finally {
+            migrated.close();
+        }
+    }
+
     private AppDatabase openDatabase() {
         return AppDatabase.open(context, TEST_DATABASE);
     }
