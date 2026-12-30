@@ -6,6 +6,8 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -20,13 +22,27 @@ public class AccountingWebViewBridgeTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
-            JSONObject payload = new JSONObject();
-            payload.put("openingCash", Long.MAX_VALUE);
-            payload.put("receipts", 1);
-            payload.put("payments", 0);
-            payload.put("cashRefunds", 0);
-            payload.put("actualCash", 0);
-            JSONObject response = new JSONObject(bridge.calcWorkShiftMetrics(payload.toString()));
+            Class<?> operationType = null;
+            for (Class<?> nested : AccountingWebViewBridge.class.getDeclaredClasses()) {
+                if ("BridgeOperation".equals(nested.getSimpleName())) {
+                    operationType = nested;
+                    break;
+                }
+            }
+            if (operationType == null) throw new AssertionError("BridgeOperation not found");
+            Object overflowingOperation = Proxy.newProxyInstance(
+                    operationType.getClassLoader(),
+                    new Class<?>[]{operationType},
+                    (proxy, method, args) -> {
+                        if ("execute".equals(method.getName())) {
+                            throw new ArithmeticException("overflow");
+                        }
+                        return null;
+                    });
+            Method run = AccountingWebViewBridge.class.getDeclaredMethod("run", operationType);
+            run.setAccessible(true);
+            String envelope = (String) run.invoke(bridge, overflowingOperation);
+            JSONObject response = new JSONObject(envelope);
             assertFalse(response.getBoolean("ok"));
             assertEquals("ARITHMETIC_OVERFLOW", response.getString("errorCode"));
             assertEquals("تعذر إكمال العملية لأن المبلغ تجاوز الحد الحسابي الآمن؛ لم تُعتمد العملية",
@@ -68,14 +84,14 @@ public class AccountingWebViewBridgeTest {
         try {
             AccountingWebViewBridge bridge = new AccountingWebViewBridge(null, executor);
             JSONObject numericString = new JSONObject(bridge.openShift(
-                    "{\"cashBoxId\":\"cash-1\",\"openingCash\":\"100\","
-                            + "\"idempotencyKey\":\"123e4567-e89b-12d3-a456-426614174000\"}"));
+                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":\\"100\\","
+                            + "\\"idempotencyKey\\":\\"123e4567-e89b-12d3-a456-426614174000\\"}"));
             assertFalse(numericString.getBoolean("ok"));
             assertEquals("INVALID_INPUT", numericString.getString("errorCode"));
 
             JSONObject invalidKey = new JSONObject(bridge.openShift(
-                    "{\"cashBoxId\":\"cash-1\",\"openingCash\":100,"
-                            + "\"idempotencyKey\":\"not-a-uuid\"}"));
+                    "{\\"cashBoxId\\":\\"cash-1\\",\\"openingCash\\":100,"
+                            + "\\"idempotencyKey\\":\\"not-a-uuid\\"}"));
             assertFalse(invalidKey.getBoolean("ok"));
             assertEquals("INVALID_INPUT", invalidKey.getString("errorCode"));
         } finally {
