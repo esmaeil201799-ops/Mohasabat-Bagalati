@@ -7,13 +7,22 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Local-only transactional Outbox enqueue. Network delivery is intentionally not implemented.
+ * Local-only transactional Outbox enqueue. Payload hashes are computed from the caller's
+ * normalized plaintext UTF-8 payload before encryption; delivery/networking is not implemented.
  */
 public final class OutboxService {
     private final AppDatabase database;
+    private final OutboxPayloadCipher payloadCipher;
 
     public OutboxService(AppDatabase database) {
+        this(database, OutboxPayloadKeyProviders.getDefault());
+    }
+
+    /** Injectable provider keeps cryptographic tests independent of Android Keystore. */
+    public OutboxService(AppDatabase database, OutboxEncryptionKeyProvider keyProvider) {
+        if (database == null) throw new IllegalArgumentException("database is required");
         this.database = database;
+        this.payloadCipher = new OutboxPayloadCipher(keyProvider);
     }
 
     public OutboxEvent enqueue(String tenantId, String branchId, String installationId,
@@ -41,7 +50,9 @@ public final class OutboxService {
         requireText(idempotencyKey, "idempotencyKey");
         if (payload == null) throw new IllegalArgumentException("payload is required");
         if (payloadVersion < 1) throw new IllegalArgumentException("payloadVersion must be positive");
-        String payloadHash = sha256(payload);
+
+        // Hash the exact normalized plaintext, never the randomized ciphertext envelope.
+        String payloadHash = hashPayload(payload);
         OutboxEvent existing = database.outboxDao()
                 .findByTenantAndIdempotencyKey(identity.tenantId, idempotencyKey);
         if (existing != null) {
@@ -51,6 +62,7 @@ public final class OutboxService {
             }
             return existing;
         }
+
         OutboxEvent event = new OutboxEvent();
         event.eventId = UUID.randomUUID().toString();
         event.tenantId = identity.tenantId;
@@ -62,7 +74,12 @@ public final class OutboxService {
                 .nextSequence(identity.tenantId, aggregateType, aggregateId);
         event.eventType = eventType;
         event.payloadVersion = payloadVersion;
-        event.payload = payload;
+        try {
+            event.payload = payloadCipher.encrypt(payload, event.tenantId, event.installationId,
+                    event.aggregateType, idempotencyKey, event.sequence);
+        } catch (java.security.GeneralSecurityException failure) {
+            throw new IllegalStateException("Unable to encrypt Outbox payload", failure);
+        }
         event.payloadHash = payloadHash;
         event.idempotencyKey = idempotencyKey;
         event.occurredAt = occurredAt;
@@ -87,7 +104,7 @@ public final class OutboxService {
         }
     }
 
-    private static String sha256(String payload) {
+    static String hashPayload(String payload) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(payload.getBytes(StandardCharsets.UTF_8));
