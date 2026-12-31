@@ -90,6 +90,57 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void outboxDeliveryPreservesAggregateOrderAndPersistsRetryAndSentStates() {
+        AppDatabase database = openDatabase();
+        try {
+            OutboxEvent first = deliveryEvent("delivery-first", 1L);
+            OutboxEvent second = deliveryEvent("delivery-second", 2L);
+            database.outboxDao().insert(first);
+            database.outboxDao().insert(second);
+
+            List<OutboxEvent> eligible = database.outboxDao()
+                    .findDeliverable("room-test-tenant", System.currentTimeMillis(), 25);
+            assertEquals(1, eligible.size());
+            assertEquals("delivery-first", eligible.get(0).eventId);
+
+            long retryAt = System.currentTimeMillis() + 60_000L;
+            assertEquals(1, database.outboxDao().markRetry(
+                    first.eventId, retryAt, "NETWORK_IO"));
+            assertTrue(database.outboxDao()
+                    .findDeliverable("room-test-tenant", retryAt - 1L, 25).isEmpty());
+            assertEquals(1, database.outboxDao().markSent(
+                    first.eventId, retryAt, 3L, "receipt-first"));
+
+            eligible = database.outboxDao()
+                    .findDeliverable("room-test-tenant", retryAt, 25);
+            assertEquals(1, eligible.size());
+            assertEquals("delivery-second", eligible.get(0).eventId);
+        } finally {
+            database.close();
+        }
+    }
+
+    private static OutboxEvent deliveryEvent(String eventId, long sequence) {
+        OutboxEvent event = new OutboxEvent();
+        event.eventId = eventId;
+        event.tenantId = "room-test-tenant";
+        event.installationId = "room-test-installation";
+        event.aggregateType = "INVOICE";
+        event.aggregateId = "delivery-aggregate";
+        event.sequence = sequence;
+        event.eventType = "SALE_POSTED";
+        event.payloadVersion = 1;
+        event.payload = "test-envelope";
+        event.payloadHash = "hash-" + eventId;
+        event.idempotencyKey = "key-" + eventId;
+        event.occurredAt = 100L + sequence;
+        event.state = "PENDING";
+        event.attemptCount = 0;
+        event.createdAt = 100L + sequence;
+        return event;
+    }
+
+    @Test
     public void outboxPayloadEncryptionKeepsRoomVersionFourteenSchemaIdentity() throws Exception {
         try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
                 .getResourceAsStream("com.esmaeil.groceryapp.AppDatabase/14.json")) {
