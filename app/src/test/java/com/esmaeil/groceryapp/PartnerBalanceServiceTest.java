@@ -9,9 +9,9 @@ public class PartnerBalanceServiceTest {
     @Test
     public void customerAndSupplierMovementsUseOppositeNaturalDirections() {
         assertEquals(125L, PartnerBalanceService.balanceMovement(
-                BusinessPartner.TYPE_CUSTOMER, 200L, 0L));
+                BusinessPartner.TYPE_CUSTOMER, 125L, 0L));
         assertEquals(-125L, PartnerBalanceService.balanceMovement(
-                BusinessPartner.TYPE_CUSTOMER, 0L, 200L));
+                BusinessPartner.TYPE_CUSTOMER, 0L, 125L));
         assertEquals(125L, PartnerBalanceService.balanceMovement(
                 BusinessPartner.TYPE_SUPPLIER, 0L, 125L));
         assertEquals(-125L, PartnerBalanceService.balanceMovement(
