@@ -143,7 +143,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                 output.append("الرصيد الحالي من القيود المرحلة فقط (isPosted=1):\n");
                 for (String currency : new String[]{MoneyCurrency.YER, MoneyCurrency.SAR}) {
                     long balance = postedBalances.get(currency);
-                    output.append(currency).append(": ").append(Math.abs(balance)).append(" — ")
+                    output.append(currency).append(": ").append(FinancialMath.absoluteForDisplay(balance)).append(" — ")
                             .append(PartnerBalanceService.balanceLabel(partner.type, balance))
                             .append('\n');
                 }
@@ -153,8 +153,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                 } else {
                     Map<String, Long> balances = new HashMap<>();
                     for (PartnerStatementRow row : rows) {
-                        long movement = BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
-                                ? row.debit - row.credit : row.credit - row.debit;
+                        long movement = PartnerBalanceService.balanceMovement(partner.type, row.debit, row.credit);
                         long balance = FinancialMath.add(
                                 balances.containsKey(row.currencyCode)
                                         ? balances.get(row.currencyCode) : 0L, movement);
@@ -171,7 +170,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                                 .append(row.credit).append(" ").append(row.currencyCode)
                                 .append('\n')
                                 .append(balance >= 0 ? "الرصيد عليه/له: " : "الرصيد له/عليه: ")
-                                .append(Math.abs(balance)).append(" ").append(row.currencyCode)
+                                .append(FinancialMath.absoluteForDisplay(balance)).append(" ").append(row.currencyCode)
                                 .append(balance >= 0
                                         ? (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
                                                 ? " — عليه" : " — له")
@@ -183,7 +182,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                     for (Map.Entry<String, Long> balance : balances.entrySet()) {
                         long amount = balance.getValue();
                         output.append(balance.getKey()).append(": ")
-                                .append(Math.abs(amount)).append(amount >= 0
+                                .append(FinancialMath.absoluteForDisplay(amount)).append(amount >= 0
                                         ? (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
                                                 ? " عليه" : " له")
                                         : (BusinessPartner.TYPE_CUSTOMER.equals(partner.type)
