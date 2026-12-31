@@ -1,7 +1,13 @@
 package com.esmaeil.groceryapp;
 
 import java.math.BigDecimal;
+import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +19,16 @@ public final class FinancialStatementService {
     public static List<CurrencyStatements> build(List<AccountBalanceRow> postedRows) {
         if (postedRows == null) throw new IllegalArgumentException("بيانات الأرصدة مطلوبة");
         Map<String, CurrencyStatements> reports = new LinkedHashMap<>();
+        Set<String> seenAccounts = new HashSet<>();
         for (AccountBalanceRow row : postedRows) {
-            if (row == null || row.accountId == null || row.accountType == null) {
+            if (row == null || row.accountId == null || row.accountId.trim().isEmpty()
+                    || row.accountType == null || row.accountType.trim().isEmpty()) {
                 throw new IllegalArgumentException("سطر الحساب غير مكتمل");
             }
             String currency = MoneyCurrency.requireSupported(row.currencyCode);
+            if (!seenAccounts.add(currency + "#" + row.accountId)) {
+                throw new IllegalArgumentException("الحساب مكرر في إجماليات العملة نفسها");
+            }
             if (row.totalDebit < 0 || row.totalCredit < 0) {
                 throw new IllegalArgumentException("إجمالي المدين والدائن لا يقبل قيمة سالبة");
             }
@@ -74,15 +85,16 @@ public final class FinancialStatementService {
                     || line.accountType == null || line.currencyCode == null) {
                 throw new IllegalArgumentException("سطر القيد المرحل غير مكتمل");
             }
-            if (line.date.compareTo(startInclusive) < 0
-                    || line.date.compareTo(endExclusive) >= 0) {
+            long lineTime = parseUtcTimestamp(line.date);
+            if (lineTime < parseUtcTimestamp(startInclusive)
+                    || lineTime >= parseUtcTimestamp(endExclusive)) {
                 throw new IllegalArgumentException("سطر القيد خارج الفترة المحددة");
             }
             String currency = MoneyCurrency.requireSupported(line.currencyCode);
             if (line.debit < 0 || line.credit < 0) {
                 throw new IllegalArgumentException("قيمة سطر القيد لا تقبل السالب");
             }
-            String key = currency + "|" + line.accountId;
+            String key = currency + "#" + line.accountId;
             AccountBalanceRow total = totals.get(key);
             if (total == null) {
                 total = new AccountBalanceRow();
@@ -123,11 +135,34 @@ public final class FinancialStatementService {
 
     private static void requirePeriod(String startInclusive, String endExclusive) {
         if (startInclusive == null || endExclusive == null
-                || !startInclusive.matches("\\d{4}-\\d{2}-\\d{2}T.*Z")
-                || !endExclusive.matches("\\d{4}-\\d{2}-\\d{2}T.*Z")
-                || startInclusive.compareTo(endExclusive) >= 0) {
+                || parseUtcTimestamp(startInclusive) >= parseUtcTimestamp(endExclusive)) {
             throw new IllegalArgumentException("الفترة يجب أن تكون UTC ISO-8601 وبنهاية لاحقة للبداية");
         }
+    }
+
+    private static long parseUtcTimestamp(String value) {
+        if (value == null || !value.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z")) {
+            throw new IllegalArgumentException("تاريخ التقرير يجب أن يكون UTC ISO-8601 صالحًا");
+        }
+        String normalized = value;
+        int fractionStart = value.indexOf('.', 19);
+        if (fractionStart < 0) {
+            normalized = value.substring(0, value.length() - 1) + ".000Z";
+        } else {
+            String fraction = value.substring(fractionStart + 1, value.length() - 1);
+            StringBuilder padded = new StringBuilder(fraction);
+            while (padded.length() < 3) padded.append('0');
+            normalized = value.substring(0, fractionStart) + "." + padded + "Z";
+        }
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT);
+        format.setLenient(false);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        ParsePosition position = new ParsePosition(0);
+        java.util.Date parsed = format.parse(normalized, position);
+        if (parsed == null || position.getIndex() != normalized.length()) {
+            throw new IllegalArgumentException("تاريخ التقرير يجب أن يكون UTC ISO-8601 صالحًا");
+        }
+        return parsed.getTime();
     }
 
     public static final class UiRow {

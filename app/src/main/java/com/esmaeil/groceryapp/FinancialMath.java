@@ -12,6 +12,14 @@ final class FinancialMath {
         return checked(BigInteger.valueOf(left).add(BigInteger.valueOf(right)));
     }
 
+    static long subtract(long left, long right) {
+        return checked(BigInteger.valueOf(left).subtract(BigInteger.valueOf(right)));
+    }
+
+    static String absoluteForDisplay(long value) {
+        return BigInteger.valueOf(value).abs().toString();
+    }
+
     static long multiply(long left, long right) {
         return checked(BigInteger.valueOf(left).multiply(BigInteger.valueOf(right)));
     }
