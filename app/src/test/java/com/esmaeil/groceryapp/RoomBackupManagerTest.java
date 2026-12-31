@@ -83,8 +83,8 @@ public class RoomBackupManagerTest {
             File wal = new File(temporaryDatabase.getPath() + "-wal");
             File shm = new File(temporaryDatabase.getPath() + "-shm");
             assertTrue(temporaryDatabase.isFile());
-            assertTrue(wal.createNewFile());
-            assertTrue(shm.createNewFile());
+            if (!wal.exists()) assertTrue(wal.createNewFile());
+            if (!shm.exists()) assertTrue(shm.createNewFile());
 
             candidate.close();
             assertFalse(temporaryDatabase.exists());
