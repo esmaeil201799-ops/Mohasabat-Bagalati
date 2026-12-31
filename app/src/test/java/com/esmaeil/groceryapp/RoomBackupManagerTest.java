@@ -71,8 +71,6 @@ public class RoomBackupManagerTest {
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             RoomBackupManager.createEncryptedBackup(
                     context, source, output, PASSWORD.clone());
-            source.close();
-
             RoomBackupManager.RestoreCandidate candidate =
                     RoomBackupManager.inspectEncryptedBackup(context,
                             new ByteArrayInputStream(output.toByteArray()), PASSWORD.clone());
