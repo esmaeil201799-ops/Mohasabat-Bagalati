@@ -72,7 +72,8 @@ public class ItemMovementReportTest {
         assertEquals(5_000_000L, summary.soldQuantityScaled);
         assertEquals(2, rows.size());
         assertTrue(rows.stream().anyMatch(row -> "بيع نقدي".equals(row.movementLabel)
-                && "عميل نقدي".equals(row.counterpartyName)));
+                && "عميل نقدي".equals(row.counterpartyName)
+                && "SALE".equals(row.sourceType)));
         assertTrue(rows.stream().anyMatch(row -> "بيع آجل".equals(row.movementLabel)
                 && "أحمد".equals(row.counterpartyName)));
     }
