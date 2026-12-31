@@ -14,6 +14,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
 
 @RunWith(RobolectricTestRunner.class)
 public class RoomBackupManagerTest {
@@ -22,6 +24,7 @@ public class RoomBackupManagerTest {
 
     @Test
     public void encryptedBackupCanBeInspectedAndRestoredAtomically() throws Exception {
+        runOnWorker(() -> {
         Context context = RuntimeEnvironment.getApplication();
         context.deleteDatabase(DATABASE);
         AppDatabase source = AppDatabase.open(context, DATABASE);
@@ -50,11 +53,14 @@ public class RoomBackupManagerTest {
             new File(restored.preservedDatabase.getPath() + "-wal").delete();
             new File(restored.preservedDatabase.getPath() + "-shm").delete();
         }
+        return null;
+        });
     }
 
     @Test
     public void tamperedCiphertextIsRejectedAndCurrentDatabaseRemainsUnchanged()
             throws Exception {
+        runOnWorker(() -> {
         Context context = RuntimeEnvironment.getApplication();
         context.deleteDatabase(DATABASE);
         AppDatabase database = AppDatabase.open(context, DATABASE);
@@ -73,6 +79,8 @@ public class RoomBackupManagerTest {
         assertEquals("must-survive", stillActive.erpDao().getSetting("backup.test"));
         stillActive.close();
         context.deleteDatabase(DATABASE);
+        return null;
+        });
     }
 
     @Test
@@ -84,6 +92,13 @@ public class RoomBackupManagerTest {
         JSONObject wrongIdentity = validManifest();
         wrongIdentity.put("databaseIdentityHash", "00000000000000000000000000000000");
         assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongIdentity));
+    }
+
+    private static void runOnWorker(Callable<Void> action) throws Exception {
+        FutureTask<Void> task = new FutureTask<>(action);
+        Thread worker = new Thread(task, "backup-test-worker");
+        worker.start();
+        task.get();
     }
 
     private static JSONObject validManifest() throws Exception {
