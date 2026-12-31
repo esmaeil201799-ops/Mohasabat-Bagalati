@@ -59,12 +59,12 @@ public final class OutboxSyncWorker extends Worker {
                 if (response == null) {
                     scheduleRetry(event, "EMPTY_SERVER_RESPONSE");
                     retryNeeded = true;
-                } else if (response.httpStatus >= 200 && response.httpStatus < 300) {
-                    acknowledge(event, response);
-                } else if (response.httpStatus == 409) {
+                } else if (OutboxAcknowledgementPolicy.isAcknowledged(event, response)) {
                     // A replay is successful only when the server confirms the same plaintext hash.
-                    if (event.payloadHash.equals(response.acceptedPayloadHash)) acknowledge(event, response);
-                    else database.outboxDao().markFailed(event.eventId, "IDEMPOTENCY_PAYLOAD_CONFLICT");
+                    acknowledge(event, response);
+                } else if ((response.httpStatus >= 200 && response.httpStatus < 300)
+                        || response.httpStatus == 409) {
+                    database.outboxDao().markFailed(event.eventId, "IDEMPOTENCY_PAYLOAD_CONFLICT");
                 } else if (response.httpStatus >= 500 || response.httpStatus == 429) {
                     scheduleRetry(event, "HTTP_" + response.httpStatus);
                     retryNeeded = true;
