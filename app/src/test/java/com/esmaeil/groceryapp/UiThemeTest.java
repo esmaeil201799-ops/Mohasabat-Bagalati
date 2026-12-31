@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 
 import android.content.Context;
 import android.content.res.XmlResourceParser;
+import android.view.View;
 
 import androidx.test.core.app.ApplicationProvider;
 
@@ -47,8 +48,8 @@ public class UiThemeTest {
                 event = parser.next();
             } while (event != XmlResourceParser.START_TAG
                     && event != XmlResourceParser.END_DOCUMENT);
-            assertEquals("rtl", parser.getAttributeValue(
-                    "http://schemas.android.com/apk/res/android", "layoutDirection"));
+            assertEquals(View.LAYOUT_DIRECTION_RTL, parser.getAttributeIntValue(
+                    "http://schemas.android.com/apk/res/android", "layoutDirection", -1));
         } finally {
             parser.close();
         }
