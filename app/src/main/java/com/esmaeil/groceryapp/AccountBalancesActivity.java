@@ -130,7 +130,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
             totalText.append(MoneyCurrency.displayName(entry.getKey())).append(" — مدين: ")
                     .append(entry.getValue()[0]).append(" | دائن: ")
                     .append(entry.getValue()[1]).append(" | الفرق: ")
-                    .append(entry.getValue()[0] - entry.getValue()[1]).append('\n');
+                    .append(FinancialMath.subtract(entry.getValue()[0], entry.getValue()[1])).append('\n');
         }
         totals.setText(totalText.toString());
         status.setText(rows.isEmpty() ? "لا توجد حسابات مسجلة." : "عدد الحسابات: " + rows.size());
@@ -143,7 +143,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         addCell(line, Long.toString(row.totalDebit), 1.2f);
         addCell(line, Long.toString(row.totalCredit), 1.2f);
         long net = row.netDebit();
-        addCell(line, Math.abs(net) + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن"), 1.4f);
+        addCell(line, FinancialMath.absoluteForDisplay(net) + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن"), 1.4f);
         line.setBackgroundColor(0xfff5f8f6);
         line.setOnClickListener(view -> showLedger(row));
         table.addView(line);
@@ -185,6 +185,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         status.setText("جارٍ تحميل حركات " + account.accountName + "...");
         databaseExecutor.execute(() -> {
             try {
+                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 List<AccountLedgerRow> rows =
                         database.accountDao().getPostedAccountLedger(account.accountId);
                 ArrayList<String> labels = new ArrayList<>();
@@ -200,11 +201,11 @@ public final class AccountBalancesActivity extends AppCompatActivity {
                             + "\\nالمصدر: " + (row.referenceType == null ? "—" : row.referenceType)
                             + " / " + (row.referenceId == null ? "—" : row.referenceId));
                 }
-                long net = debit - credit;
+                long net = FinancialMath.subtract(debit, credit);
                 String summary = "الحساب: " + account.accountName + "\\n"
                         + "العملة: " + MoneyCurrency.displayName(account.currencyCode)
                         + "\\nالإجمالي — مدين: " + debit + " | دائن: " + credit
-                        + " | الصافي: " + Math.abs(net)
+                        + " | الصافي: " + FinancialMath.absoluteForDisplay(net)
                         + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن");
                 runOnUiThread(() -> new AlertDialog.Builder(this)
                         .setTitle("حركة الحساب — اختر الحركة لفتح مصدرها")
