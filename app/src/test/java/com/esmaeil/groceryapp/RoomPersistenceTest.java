@@ -506,6 +506,104 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void partnerBalancesKeepYerAndSarSeparateAndIgnoreDraftEntries() {
+        AppDatabase database = openDatabase();
+        try {
+            AppUser owner = new AppUser();
+            owner.userId = "reports-owner";
+            owner.username = "reports-owner";
+            owner.role = AppUser.ROLE_OWNER;
+            owner.isActive = true;
+            database.erpDao().insertAppUser(owner);
+            SessionManager.establish(owner.userId);
+
+            BusinessPartner customer = new BusinessPartner();
+            customer.partnerId = "reports-customer";
+            customer.name = "عميل تقارير";
+            customer.type = BusinessPartner.TYPE_CUSTOMER;
+            database.erpDao().insertPartner(customer);
+
+            Account yerReceivable = new Account();
+            yerReceivable.accountId = "reports-receivable-YER";
+            yerReceivable.accountName = "ذمم عملاء — YER";
+            yerReceivable.accountType = "ASSET";
+            database.accountDao().insertAccount(yerReceivable);
+            Account yerSales = new Account();
+            yerSales.accountId = "reports-sales-YER";
+            yerSales.accountName = "مبيعات — YER";
+            yerSales.accountType = "INCOME";
+            database.accountDao().insertAccount(yerSales);
+
+            Account sarReceivable = new Account();
+            sarReceivable.accountId = "reports-receivable-SAR";
+            sarReceivable.accountName = "ذمم عملاء — SAR";
+            sarReceivable.accountType = "ASSET";
+            database.accountDao().insertAccount(sarReceivable);
+            Account sarSales = new Account();
+            sarSales.accountId = "reports-sales-SAR";
+            sarSales.accountName = "مبيعات — SAR";
+            sarSales.accountType = "INCOME";
+            database.accountDao().insertAccount(sarSales);
+
+            database.runInTransaction(() -> {
+                JournalEntry yer = new JournalEntry();
+                yer.entryId = "reports-yer-entry";
+                yer.date = "2026-12-20T10:00:00Z";
+                yer.description = "بيع آجل بالريال اليمني";
+                yer.referenceType = "REPORT_TEST";
+                yer.referenceId = "YER-1250";
+                yer.totalDebit = 1250;
+                yer.totalCredit = 1250;
+                database.accountDao().insertJournalEntry(yer);
+                AccountingEngine.postLines(database, yer, Arrays.asList(
+                        AccountingAccounts.line(yer.entryId, yerReceivable.accountId,
+                                customer.partnerId, 1250, 0),
+                        AccountingAccounts.line(yer.entryId, yerSales.accountId,
+                                null, 0, 1250)));
+
+                JournalEntry sar = new JournalEntry();
+                sar.entryId = "reports-sar-entry";
+                sar.date = "2026-12-20T11:00:00Z";
+                sar.description = "بيع آجل بالريال السعودي";
+                sar.referenceType = "REPORT_TEST";
+                sar.referenceId = "SAR-35";
+                sar.totalDebit = 35;
+                sar.totalCredit = 35;
+                database.accountDao().insertJournalEntry(sar);
+                AccountingEngine.postLines(database, sar, Arrays.asList(
+                        AccountingAccounts.line(sar.entryId, sarReceivable.accountId,
+                                customer.partnerId, 35, 0),
+                        AccountingAccounts.line(sar.entryId, sarSales.accountId,
+                                null, 0, 35)));
+
+                JournalEntry draft = new JournalEntry();
+                draft.entryId = "reports-draft-entry";
+                draft.date = "2026-12-20T12:00:00Z";
+                draft.description = "قيد غير مرحّل";
+                draft.referenceType = "REPORT_TEST_DRAFT";
+                draft.referenceId = "DRAFT-900";
+                draft.totalDebit = 900;
+                draft.totalCredit = 900;
+                database.accountDao().insertJournalEntry(draft);
+                database.accountDao().insertJournalLines(Arrays.asList(
+                        AccountingAccounts.line(draft.entryId, yerReceivable.accountId,
+                                customer.partnerId, 900, 0),
+                        AccountingAccounts.line(draft.entryId, yerSales.accountId,
+                                null, 0, 900)));
+            });
+
+            java.util.Map<String, Long> balances =
+                    new PartnerBalanceService(database).getPostedBalances(customer.partnerId);
+            assertEquals(Long.valueOf(1250), balances.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(35), balances.get(MoneyCurrency.SAR));
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            SessionManager.clear();
+            database.close();
+        }
+    }
+
+    @Test
     public void accountBalancesAreCalculatedFromPostedJournalLinesOnly() {
         AppDatabase database = openDatabase();
         try {
