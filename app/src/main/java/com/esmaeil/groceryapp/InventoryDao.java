@@ -77,6 +77,10 @@ public interface InventoryDao {
     @Query("SELECT * FROM stock_movements WHERE referenceId = :referenceId ORDER BY rowid DESC")
     List<StockMovement> getMovementsByReference(String referenceId);
 
+    @Query("SELECT * FROM stock_movements WHERE itemId = :itemId "
+            + "ORDER BY date DESC, movementId DESC")
+    List<StockMovement> getMovementsForItem(String itemId);
+
     /** Reject reversal if any other stock movement was recorded after this return. */
     @Query("SELECT COUNT(*) FROM stock_movements WHERE itemId = :itemId AND rowid > "
             + "(SELECT COALESCE(MAX(rowid), 0) FROM stock_movements "
