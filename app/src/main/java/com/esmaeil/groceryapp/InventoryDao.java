@@ -129,14 +129,14 @@ public interface InventoryDao {
     List<InventoryItem> getLowStockItems();
 
 
-    /** Lifetime item totals are derived only from the append-only stock movement ledger. */
+    /** Lifetime totals include legacy rows whose scaled quantity predates fractional stock. */
     @Query("SELECT "
-            + "COALESCE(SUM(CASE WHEN movementType = 'OPENING_STOCK' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS openingQuantityScaled, "
-            + "COALESCE(SUM(CASE WHEN movementType = 'PURCHASE' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS purchasedQuantityScaled, "
-            + "COALESCE(SUM(CASE WHEN movementType = 'SALE' AND quantityChangeScaled < 0 THEN -quantityChangeScaled ELSE 0 END), 0) AS soldQuantityScaled, "
-            + "COALESCE(SUM(CASE WHEN movementType = 'SALE_RETURN' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS returnedQuantityScaled, "
-            + "COALESCE(SUM(CASE WHEN movementType = 'STOCK_ADJUSTMENT' THEN quantityChangeScaled ELSE 0 END), 0) AS adjustmentQuantityScaled, "
-            + "COALESCE(SUM(quantityChangeScaled), 0) AS netMovementScaled "
+            + "COALESCE(SUM(CASE WHEN movementType = 'OPENING_STOCK' AND (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) > 0 THEN (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) ELSE 0 END), 0) AS openingQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'PURCHASE' AND (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) > 0 THEN (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) ELSE 0 END), 0) AS purchasedQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'SALE' AND (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) < 0 THEN -(CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) ELSE 0 END), 0) AS soldQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'SALE_RETURN' AND (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) > 0 THEN (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) ELSE 0 END), 0) AS returnedQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'STOCK_ADJUSTMENT' THEN (CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END) ELSE 0 END), 0) AS adjustmentQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN quantityChangeScaled != 0 THEN quantityChangeScaled ELSE quantityChange * 1000000 END), 0) AS netMovementScaled "
             + "FROM stock_movements WHERE itemId = :itemId")
     ItemMovementSummary getItemMovementSummary(String itemId);
 
