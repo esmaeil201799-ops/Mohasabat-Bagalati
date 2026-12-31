@@ -72,15 +72,16 @@ jobs:
       - name: Run source checks and JVM/Room tests
         run: |
           python3 check-project.py
-          for attempt in 1 2 3; do
-            if ./gradlew --no-daemon check; then
+          set -o pipefail
+          for attempt in 1 2; do
+            if ./gradlew --no-daemon check 2>&1 | tee /tmp/gradle-check.log; then
               break
             fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "Gradle verification failed after three attempts."
+            if [ "$attempt" -eq 2 ] || ! grep -Eiq 'IOException|Maven|Could not resolve|Could not GET|Connection reset|Read timed out' /tmp/gradle-check.log; then
+              echo "Gradle verification failed; no eligible IOException/Maven retry remains."
               exit 1
             fi
-            echo "Gradle dependency/network failure; retrying in 20 seconds (attempt $attempt/3)."
+            echo "Transient IOException/Maven failure; performing the single permitted retry."
             sleep 20
           done
           python3 - <<'PY'
