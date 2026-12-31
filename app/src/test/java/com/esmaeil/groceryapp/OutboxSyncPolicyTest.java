@@ -31,6 +31,15 @@ public class OutboxSyncPolicyTest {
     }
 
     @Test
+    public void serverErrorsAndRateLimitsAreRetryableButOtherClientErrorsAreNot() {
+        assertTrue(OutboxHttpStatusPolicy.isRetryable(500));
+        assertTrue(OutboxHttpStatusPolicy.isRetryable(503));
+        assertTrue(OutboxHttpStatusPolicy.isRetryable(429));
+        assertFalse(OutboxHttpStatusPolicy.isRetryable(400));
+        assertFalse(OutboxHttpStatusPolicy.isRetryable(401));
+    }
+
+    @Test
     public void endpointConfigurationRequiresHttpsAndNoCredentialFieldExists() {
         OutboxSyncConfig config = new OutboxSyncConfig(
                 "https://sync.example.invalid/v1/outbox", "tenant-a", 10_000, 15_000);
