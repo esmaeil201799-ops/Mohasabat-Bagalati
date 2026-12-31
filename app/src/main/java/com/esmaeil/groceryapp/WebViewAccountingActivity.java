@@ -31,7 +31,15 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
             return;
         }
 
-        database = AppDatabase.open(getApplicationContext());
+        try {
+            database = AppDatabase.open(getApplicationContext());
+        } catch (RuntimeException openFailure) {
+            Toast.makeText(this,
+                    "تعذر فتح قاعدة البيانات المحلية. لم يتم تنفيذ أي عملية.",
+                    Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         bridgeExecutor = Executors.newSingleThreadExecutor();
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))

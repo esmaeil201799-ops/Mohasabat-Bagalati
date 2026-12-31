@@ -161,8 +161,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="بيع آجل أو جزئي"
-            android:backgroundTint="#E8A23A"
-            android:textColor="#202820"
+            android:backgroundTint="@color/ui_secondary"
+            android:textColor="@color/ui_on_secondary"
             android:layout_marginBottom="18dp" />
         <TextView
             android:layout_width="match_parent"
@@ -172,6 +172,13 @@
             android:textStyle="bold"
             android:textColor="@color/ui_primary_dark"
             android:paddingBottom="6dp" />
+        <Button
+            android:id="@+id/btnItemMovementReport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مراقبة حركة الأصناف (المتوفر والمبيعات والعملاء)"
+            android:backgroundTint="@color/ui_primary"
+            android:textColor="@color/ui_on_primary" />
         <Button
             android:id="@+id/btnManageInventory"
             android:layout_width="match_parent"
@@ -223,8 +230,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="فحص وإقفال الفترة المحاسبية"
-            android:backgroundTint="#E8A23A"
-            android:textColor="#202820" />
+            android:backgroundTint="@color/ui_secondary"
+            android:textColor="@color/ui_on_secondary" />
         <Button
             android:id="@+id/btnArchiveManagement"
             android:layout_width="match_parent"

@@ -196,6 +196,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnOpenPendingSales).setOnClickListener(view -> showPendingSaleDrafts());
         findViewById(R.id.btnManageInventory).setOnClickListener(
                 view -> showInventoryManagement());
+        findViewById(R.id.btnItemMovementReport).setOnClickListener(view ->
+                startActivity(new Intent(this, ItemMovementActivity.class)));
         findViewById(R.id.btnManagePartners).setOnClickListener(
                 view -> showPartnerTypePicker());
         findViewById(R.id.btnPartnerStatements).setOnClickListener(view ->

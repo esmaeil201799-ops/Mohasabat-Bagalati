@@ -35,7 +35,18 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             return;
         }
         setContentView(R.layout.activity_accounting_operations);
-        database = AppDatabase.open(getApplicationContext());
+        try {
+            database = AppDatabase.open(getApplicationContext());
+        } catch (RuntimeException openFailure) {
+            TextView error = new TextView(this);
+            error.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تنفيذ أي عملية محاسبية.");
+            error.setTextSize(16);
+            error.setTextColor(getColor(R.color.ui_warning_text));
+            error.setBackgroundResource(R.drawable.bg_ui_card);
+            error.setPadding(24, 24, 24, 24);
+            setContentView(error);
+            return;
+        }
         selectedPartnerId = getIntent().getStringExtra("partnerId");
         if (getIntent().getBooleanExtra("openPayment", false)) {
             boolean receipt = BusinessPartner.TYPE_CUSTOMER.equals(

@@ -75,11 +75,13 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.setLayoutDirection(ViewGroup.LAYOUT_DIRECTION_RTL);
         scroll.setFillViewport(true);
+        scroll.setBackgroundColor(getColor(R.color.ui_background));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutDirection(ViewGroup.LAYOUT_DIRECTION_RTL);
         int padding = (int) (18 * getResources().getDisplayMetrics().density);
         content.setPadding(padding, padding, padding, padding);
+        content.setBackgroundColor(getColor(R.color.ui_background));
 
         TextView title = new TextView(this);
         title.setText("كشف حساب العميل أو المورد");
@@ -96,7 +98,8 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         statementText.setTextSize(16);
         statementText.setText("جارٍ تحميل الحسابات...");
         statementText.setTextColor(getColor(R.color.ui_text_primary));
-        statementText.setPadding(0, padding, 0, padding);
+        statementText.setPadding(padding, padding, padding, padding);
+        statementText.setBackgroundResource(R.drawable.bg_ui_card);
         content.addView(statementText);
 
         scroll.addView(content);
