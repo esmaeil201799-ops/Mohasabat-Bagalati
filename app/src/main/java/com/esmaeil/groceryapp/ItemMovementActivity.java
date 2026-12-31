@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -139,7 +140,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
                             allRows.add(row);
                         }
                     }
-                    allRows.sort((left, right) -> Long.compare(right.issuedAt, left.issuedAt));
+                    Collections.sort(allRows, (left, right) -> Long.compare(right.issuedAt, left.issuedAt));
                     renderDetails(current, summary, unitName);
                 });
             } catch (RuntimeException failure) {
