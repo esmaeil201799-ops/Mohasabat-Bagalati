@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.graphics.Typeface;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -42,6 +43,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
     private void buildScreen() {
         ScrollView vertical = new ScrollView(this);
+        vertical.setBackgroundColor(getColor(R.color.ui_background));
         vertical.setFillViewport(true);
         vertical.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout content = new LinearLayout(this);
@@ -53,7 +55,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("دفتر الأستاذ — أرصدة جميع الحسابات");
         title.setTextSize(22);
-        title.setTextColor(0xff173b32);
+        title.setTextColor(getColor(R.color.ui_primary_dark));
         title.setGravity(Gravity.RIGHT);
         title.setPadding(0, 0, 0, dp(8));
         content.addView(title);
@@ -61,18 +63,20 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView explanation = new TextView(this);
         explanation.setText("الأرقام محسوبة من القيود المرحلة فقط. اضغط على أي حساب لعرض حركاته ومراجع مستنداته.");
         explanation.setTextSize(14);
-        explanation.setTextColor(0xff52615c);
+        explanation.setTextColor(getColor(R.color.ui_text_secondary));
         explanation.setPadding(0, 0, 0, dp(12));
         content.addView(explanation);
 
         status = new TextView(this);
         status.setText("جارٍ قراءة دفتر الأستاذ...");
+        status.setBackgroundResource(R.drawable.bg_ui_card);
+        status.setPadding(dp(14), dp(12), dp(14), dp(12));
         status.setTextSize(15);
         content.addView(status);
 
         totals = new TextView(this);
         totals.setTextSize(15);
-        totals.setTextColor(0xff173b32);
+        totals.setTextColor(getColor(R.color.ui_primary_dark));
         totals.setPadding(0, dp(10), 0, dp(12));
         content.addView(totals);
 
@@ -88,7 +92,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
         TextView footer = new TextView(this);
         footer.setText("تنبيه: لا تُجمع أرصدة الريال اليمني والريال السعودي في رقم واحد.");
-        footer.setTextColor(0xff8a4b08);
+        footer.setTextColor(getColor(R.color.ui_warning_text));
         footer.setPadding(0, dp(14), 0, dp(8));
         content.addView(footer);
 
@@ -144,7 +148,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         addCell(line, Long.toString(row.totalCredit), 1.2f);
         long net = row.netDebit();
         addCell(line, FinancialMath.absoluteForDisplay(net) + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن"), 1.4f);
-        line.setBackgroundColor(0xfff5f8f6);
+        line.setBackgroundColor(getColor(R.color.ui_surface));
         line.setOnClickListener(view -> showLedger(row));
         table.addView(line);
     }
@@ -162,7 +166,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(5), dp(10), dp(5), dp(10));
-        row.setBackgroundColor(header ? 0xffdcebe4 : 0xfff5f8f6);
+        row.setBackgroundColor(header ? getColor(R.color.ui_surface_variant) : getColor(R.color.ui_surface));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.bottomMargin = dp(1);
@@ -174,7 +178,8 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView cell = new TextView(this);
         cell.setText(value);
         cell.setTextSize(13);
-        cell.setTextColor(0xff20332c);
+        cell.setTextColor(getColor(R.color.ui_text_primary));
+        if (value.matches("[-+]?\\d.*")) cell.setTypeface(Typeface.MONOSPACE);
         cell.setGravity(Gravity.CENTER);
         cell.setPadding(dp(3), dp(3), dp(3), dp(3));
         row.addView(cell, new LinearLayout.LayoutParams(0,
