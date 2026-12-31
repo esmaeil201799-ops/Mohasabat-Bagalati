@@ -88,6 +88,7 @@ public class ItemMovementReportTest {
         addMovement(item.itemId, "PURCHASE", 5_000_000L);
         addMovement(item.itemId, "SALE", -3_000_000L);
         addMovement(item.itemId, "SALE_RETURN", 500_000L);
+        addMovement(item.itemId, "PURCHASE_RETURN", -750_000L);
         addMovement(item.itemId, "STOCK_ADJUSTMENT", -250_000L);
 
         AtomicReference<ItemMovementSummary> summaryRef = new AtomicReference<>();
@@ -99,8 +100,9 @@ public class ItemMovementReportTest {
         assertEquals(5_000_000L, summary.purchasedQuantityScaled);
         assertEquals(3_000_000L, summary.soldQuantityScaled);
         assertEquals(500_000L, summary.returnedQuantityScaled);
+        assertEquals(750_000L, summary.purchaseReturnedQuantityScaled);
         assertEquals(-250_000L, summary.adjustmentQuantityScaled);
-        assertEquals(12_250_000L, summary.netMovementScaled);
+        assertEquals(11_500_000L, summary.netMovementScaled);
     }
 
     private void insertInvoiceLine(String id, String type, String partnerId,
