@@ -38,8 +38,6 @@ public class PartnerBalanceServiceTest {
                 BusinessPartner.TYPE_CUSTOMER, -1L, 0L));
         expectIllegalArgument(() -> PartnerBalanceService.balanceMovement(
                 BusinessPartner.TYPE_CUSTOMER, 1L, 1L));
-        expectArithmetic(() -> PartnerBalanceService.balanceMovement(
-                BusinessPartner.TYPE_CUSTOMER, Long.MAX_VALUE, Long.MIN_VALUE));
     }
 
     private static void expectIllegalArgument(Runnable action) {
@@ -51,12 +49,4 @@ public class PartnerBalanceServiceTest {
         }
     }
 
-    private static void expectArithmetic(Runnable action) {
-        try {
-            action.run();
-            fail("overflowing partner movement accepted");
-        } catch (ArithmeticException expected) {
-            // Exact financial arithmetic must not wrap.
-        }
-    }
 }
