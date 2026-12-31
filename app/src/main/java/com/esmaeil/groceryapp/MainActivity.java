@@ -1239,16 +1239,16 @@ public class MainActivity extends AppCompatActivity {
                         .append(QuantityMath.fromScaled(summary.incomingScaled)
                                 .stripTrailingZeros().toPlainString())
                         .append(" ").append(resolvedUnit)
-                        .append("\\nإجمالي الخروج: ")
+                        .append("\nإجمالي الخروج: ")
                         .append(QuantityMath.fromScaled(summary.outgoingScaled)
                                 .stripTrailingZeros().toPlainString())
                         .append(" ").append(resolvedUnit)
-                        .append("\\nالرصيد الحالي: ")
+                        .append("\nالرصيد الحالي: ")
                         .append(QuantityMath.fromScaled(summary.currentBalanceScaled)
                                 .stripTrailingZeros().toPlainString())
                         .append(" ").append(resolvedUnit)
-                        .append("\\nعدد الحركات: ").append(summary.movementCount)
-                        .append("\\n\\n");
+                        .append("\nعدد الحركات: ").append(summary.movementCount)
+                        .append("\n\n");
                 if (movements.isEmpty()) {
                     details.append("لا توجد حركات مسجلة لهذا الصنف.");
                 } else {
@@ -1257,13 +1257,13 @@ public class MainActivity extends AppCompatActivity {
                         String direction = delta > 0 ? "دخول" : delta < 0 ? "خروج" : "بدون تغيير";
                         details.append(movement.date == null ? "دون تاريخ" : movement.date)
                                 .append(" — ").append(stockMovementTypeLabel(movement.movementType))
-                                .append("\\n").append(direction).append(": ")
+                                .append("\n").append(direction).append(": ")
                                 .append(QuantityMath.fromScaled(Math.abs(delta))
                                         .stripTrailingZeros().toPlainString())
                                 .append(" ").append(resolvedUnit)
-                                .append("\\nمرجع: ")
+                                .append("\nمرجع: ")
                                 .append(movement.referenceId == null ? "—" : movement.referenceId)
-                                .append("\\n\\n");
+                                .append("\n\n");
                     }
                 }
                 String message = details.toString();
