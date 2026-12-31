@@ -7,6 +7,22 @@ import java.math.BigDecimal;
 import org.junit.Test;
 
 public class QuantityMathTest {
+    @Test public void financialDisplayMagnitudeHandlesLongMinimumExactly() {
+        assertEquals("9223372036854775808",
+                FinancialMath.absoluteForDisplay(Long.MIN_VALUE));
+        assertEquals("0", FinancialMath.absoluteForDisplay(0L));
+        assertEquals("42", FinancialMath.absoluteForDisplay(-42L));
+    }
+
+    @Test public void financialSubtractRejectsSignedOverflow() {
+        try {
+            FinancialMath.subtract(Long.MIN_VALUE, 1L);
+            fail("financial subtraction overflow wrapped");
+        } catch (ArithmeticException expected) {
+            // Signed ledger arithmetic must remain exact.
+        }
+    }
+
     @Test public void fractionalQuantityUsesSixDecimalPlaces() {
         assertEquals(1250000L, QuantityMath.toScaled(new BigDecimal("1.25")));
         assertEquals(new BigDecimal("1.250000"), QuantityMath.fromScaled(1250000L));
