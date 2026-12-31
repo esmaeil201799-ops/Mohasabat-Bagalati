@@ -120,6 +120,78 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void itemMovementHistoryIsOrderedAndSeparatesIncomingOutgoingAndBalance() {
+        AppDatabase database = openDatabase();
+        try {
+            InventoryItem item = new InventoryItem();
+            item.itemId = "movement-ledger-item";
+            item.itemName = "صنف سجل الحركة";
+            item.quantity = 7;
+            item.quantityScaled = 7_500_000L;
+            item.purchasePriceAverage = 100;
+            item.sellingPrice = 150;
+            database.inventoryDao().insertItem(item);
+
+            StockMovement purchase = new StockMovement();
+            purchase.movementId = "movement-ledger-purchase";
+            purchase.itemId = item.itemId;
+            purchase.referenceId = "movement-ledger-purchase-ref";
+            purchase.movementType = "PURCHASE";
+            purchase.quantityChange = 5;
+            purchase.quantityChangeScaled = 5_500_000L;
+            purchase.date = "2026-12-01T10:00:00Z";
+            database.inventoryDao().insertMovement(purchase);
+
+            StockMovement sale = new StockMovement();
+            sale.movementId = "movement-ledger-sale";
+            sale.itemId = item.itemId;
+            sale.referenceId = "movement-ledger-sale-ref";
+            sale.movementType = "SALE";
+            sale.quantityChange = -2;
+            sale.quantityChangeScaled = -2_000_000L;
+            sale.date = "2026-12-02T10:00:00Z";
+            database.inventoryDao().insertMovement(sale);
+
+            StockMovement adjustment = new StockMovement();
+            adjustment.movementId = "movement-ledger-adjustment";
+            adjustment.itemId = item.itemId;
+            adjustment.referenceId = "movement-ledger-adjustment-ref";
+            adjustment.movementType = "STOCK_ADJUSTMENT";
+            adjustment.quantityChange = 1;
+            adjustment.quantityChangeScaled = 1_000_000L;
+            adjustment.date = "2026-12-03T10:00:00Z";
+            database.inventoryDao().insertMovement(adjustment);
+
+            StockMovement legacy = new StockMovement();
+            legacy.movementId = "movement-ledger-legacy";
+            legacy.itemId = item.itemId;
+            legacy.referenceId = "movement-ledger-legacy-ref";
+            legacy.movementType = "LEGACY_ADJUSTMENT";
+            legacy.quantityChange = -2;
+            legacy.quantityChangeScaled = 0L;
+            legacy.date = "2026-12-04T10:00:00Z";
+            database.inventoryDao().insertMovement(legacy);
+
+            List<StockMovement> movements =
+                    database.inventoryDao().getMovementsForItem(item.itemId);
+            assertEquals(4, movements.size());
+            assertEquals("movement-ledger-legacy", movements.get(0).movementId);
+            assertEquals("movement-ledger-adjustment", movements.get(1).movementId);
+            assertEquals("movement-ledger-sale", movements.get(2).movementId);
+            assertEquals("movement-ledger-purchase", movements.get(3).movementId);
+
+            StockMovementSummary summary =
+                    StockMovementSummary.from(movements, item.quantityScaled);
+            assertEquals(6_500_000L, summary.incomingScaled);
+            assertEquals(4_000_000L, summary.outgoingScaled);
+            assertEquals(7_500_000L, summary.currentBalanceScaled);
+            assertEquals(4, summary.movementCount);
+        } finally {
+            database.close();
+        }
+    }
+
     private static OutboxEvent deliveryEvent(String eventId, long sequence) {
         OutboxEvent event = new OutboxEvent();
         event.eventId = eventId;
