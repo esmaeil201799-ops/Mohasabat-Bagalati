@@ -24,7 +24,13 @@ public final class SourceDocumentActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
+        try { database = AppDatabase.open(getApplicationContext()); }
+        catch (RuntimeException openFailure) {
+            TextView error = new TextView(this);
+            error.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تعديل أي بيانات.");
+            error.setTextSize(16); error.setPadding(24,24,24,24);
+            error.setTextColor(getColor(R.color.ui_text_primary)); setContentView(error); return;
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout column = new LinearLayout(this);
