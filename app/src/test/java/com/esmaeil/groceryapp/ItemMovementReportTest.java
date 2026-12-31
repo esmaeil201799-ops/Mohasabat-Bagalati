@@ -96,7 +96,13 @@ public class ItemMovementReportTest {
         onWorker(() -> summaryRef.set(
                 database.inventoryDao().getItemMovementSummary(item.itemId)));
         ItemMovementSummary summary = summaryRef.get();
+        AtomicReference<List<ItemStockMovementRow>> ledgerRef = new AtomicReference<>();
+        onWorker(() -> ledgerRef.set(
+                database.inventoryDao().getNonInvoiceItemMovements(item.itemId)));
 
+        assertEquals(2, ledgerRef.get().size());
+        assertTrue(ledgerRef.get().stream().anyMatch(row -> "OPENING_STOCK".equals(row.movementType)));
+        assertTrue(ledgerRef.get().stream().anyMatch(row -> "STOCK_ADJUSTMENT".equals(row.movementType)));
         assertEquals(10_000_000L, summary.openingQuantityScaled);
         assertEquals(5_000_000L, summary.purchasedQuantityScaled);
         assertEquals(3_000_000L, summary.soldQuantityScaled);
