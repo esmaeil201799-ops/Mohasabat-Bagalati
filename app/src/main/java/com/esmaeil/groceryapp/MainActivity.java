@@ -76,7 +76,6 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        database = AppDatabase.open(getApplicationContext());
         if (!SessionManager.hasSession()) {
             startActivity(new Intent(this, LoginActivity.class));
             finish();
@@ -194,28 +193,8 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(this, PartnerStatementActivity.class)));
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
-        Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
-        AppUser currentUser = SessionManager.currentUser(database);
-        if (currentUser == null || !SessionManager.isAllowed(
-                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            closePeriodButton.setVisibility(View.GONE);
-        } else {
-            closePeriodButton.setOnClickListener(view -> showAccountingPeriodCloseDialog());
-        }
-        Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
-        if (currentUser == null || !SessionManager.isAllowed(
-                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            scheduleCloseButton.setVisibility(View.GONE);
-        } else {
-            scheduleCloseButton.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
-        }
-        databaseExecutor.execute(() -> {
-            try {
-                AccountingPeriodScheduler.scheduleNext(database, this);
-            } catch (RuntimeException exception) {
-                runOnUiThread(() -> showDatabaseError("تعذر تهيئة جدولة الإقفال", exception));
-            }
-        });
+        findViewById(R.id.btnCloseAccountingPeriod).setEnabled(false);
+        findViewById(R.id.btnScheduleAccountingClose).setEnabled(false);
         findViewById(R.id.btnExchangeRates).setOnClickListener(view -> showExchangeRateDialog());
         findViewById(R.id.btnArchiveManagement).setOnClickListener(view -> showArchiveManagement());
         findViewById(R.id.btnAccountingOperations).setOnClickListener(view ->
@@ -235,19 +214,105 @@ public class MainActivity extends AppCompatActivity {
             finish();
         });
 
-        refreshDashboard();
-        loadItemSuggestions("");
+        initializeDatabaseForStartup();
+    }
+
+    private void initializeDatabaseForStartup() {
+        AlertDialog progress = new AlertDialog.Builder(this)
+                .setMessage("جارٍ فتح قاعدة البيانات المحلية...")
+                .setCancelable(false)
+                .create();
+        progress.show();
+        databaseExecutor.execute(() -> {
+            AppDatabase opened = database;
+            try {
+                if (opened == null) {
+                    opened = DatabaseStartup.open(getApplicationContext());
+                    database = opened;
+                }
+                AppUser currentUser = SessionManager.currentUser(opened);
+                if (currentUser == null) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        progress.dismiss();
+                        startActivity(new Intent(this, LoginActivity.class));
+                        finish();
+                    });
+                    return;
+                }
+                boolean canManageAccounting = SessionManager.isAllowed(currentUser.role,
+                        SessionManager.Permission.MANAGE_ACCOUNTING);
+                String scheduleWarning = null;
+                try {
+                    AccountingPeriodScheduler.scheduleNext(opened, this);
+                } catch (RuntimeException exception) {
+                    scheduleWarning = exception.getMessage();
+                }
+                String finalScheduleWarning = scheduleWarning;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        if (database != null) databaseExecutor.execute(database::close);
+                        return;
+                    }
+                    progress.dismiss();
+                    Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
+                    Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
+                    if (!canManageAccounting) {
+                        closePeriodButton.setVisibility(View.GONE);
+                        scheduleCloseButton.setVisibility(View.GONE);
+                    } else {
+                        closePeriodButton.setOnClickListener(
+                                view -> showAccountingPeriodCloseDialog());
+                        scheduleCloseButton.setOnClickListener(
+                                view -> showAccountingPeriodScheduleDialog());
+                        closePeriodButton.setEnabled(true);
+                        scheduleCloseButton.setEnabled(true);
+                    }
+                    refreshDashboard();
+                    loadItemSuggestions("");
+                    if (finalScheduleWarning != null && !finalScheduleWarning.trim().isEmpty()) {
+                        showMessage("تعذر تهيئة جدولة الإقفال: " + finalScheduleWarning);
+                    }
+                });
+            } catch (RuntimeException exception) {
+                if (opened != null && opened != database) {
+                    try { opened.close(); } catch (RuntimeException closeError) {
+                        exception.addSuppressed(closeError);
+                    }
+                }
+                RuntimeException startupError = exception;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    progress.dismiss();
+                    showStartupDatabaseError(startupError);
+                });
+            }
+        });
+    }
+
+    private void showStartupDatabaseError(RuntimeException exception) {
+        String reason = exception.getMessage();
+        String details = reason == null || reason.trim().isEmpty()
+                ? "تعذر فتح قاعدة البيانات المحلية أو التحقق من سلامتها."
+                : "تعذر فتح قاعدة البيانات المحلية: " + reason;
+        new AlertDialog.Builder(this)
+                .setTitle("تعذر بدء التطبيق")
+                .setMessage(details + "\nلم تُحذف البيانات ولم يتم تجاوز الترحيلات.")
+                .setCancelable(false)
+                .setPositiveButton("إعادة المحاولة", (dialog, which) ->
+                        initializeDatabaseForStartup())
+                .setNegativeButton("العودة لتسجيل الدخول", (dialog, which) -> {
+                    SessionManager.clear();
+                    startActivity(new Intent(this, LoginActivity.class));
+                    finish();
+                })
+                .show();
     }
 
     private void showAccountingPeriodScheduleDialog() {
-        AppUser actor = SessionManager.currentUser(database);
-        if (actor == null || !SessionManager.isAllowed(
-                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            showMessage("جدولة الإقفال متاحة للمالك والمدير فقط");
-            return;
-        }
         databaseExecutor.execute(() -> {
             try {
+                SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);
                 String saved = database.erpDao().getSetting(AccountingPeriodScheduler.SETTING_KEY);
                 String last = database.erpDao().getSetting(AccountingPeriodScheduler.LAST_RESULT_KEY);
                 runOnUiThread(() -> {
@@ -298,12 +363,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAccountingPeriodCloseDialog() {
-        AppUser actor = SessionManager.currentUser(database);
-        if (actor == null || !SessionManager.isAllowed(
-                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            showMessage("إقفال الفترات متاح للمالك والمدير فقط");
-            return;
-        }
         Calendar previousMonth = Calendar.getInstance(
                 java.util.TimeZone.getTimeZone("UTC"), Locale.ROOT);
         previousMonth.add(Calendar.MONTH, -1);
@@ -325,6 +384,8 @@ public class MainActivity extends AppCompatActivity {
                     String period = periodInput.getText().toString().trim();
                     databaseExecutor.execute(() -> {
                         try {
+                            SessionManager.require(database,
+                                    SessionManager.Permission.MANAGE_ACCOUNTING);
                             PeriodCloseService service = new PeriodCloseService(database);
                             boolean alreadyClosed = service.isMonthClosed(period);
                             service.closeMonth(period);

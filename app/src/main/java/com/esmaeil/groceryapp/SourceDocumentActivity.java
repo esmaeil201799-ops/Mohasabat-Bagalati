@@ -26,6 +26,7 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         }
         database = AppDatabase.open(getApplicationContext());
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(getColor(R.color.ui_background));
         scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -35,10 +36,14 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("المستند المصدر للحركة المحاسبية");
         title.setTextSize(21);
+        title.setTextColor(getColor(R.color.ui_primary_dark));
         column.addView(title);
         content = new TextView(this);
         content.setTextSize(15);
-        content.setPadding(0, padding, 0, padding);
+        content.setText("جارٍ تحميل المستند وقيوده المرحلة...");
+        content.setTextColor(getColor(R.color.ui_text_primary));
+        content.setBackgroundResource(R.drawable.bg_ui_card);
+        content.setPadding(padding, padding, padding, padding);
         column.addView(content);
         scroll.addView(column);
         setContentView(scroll);

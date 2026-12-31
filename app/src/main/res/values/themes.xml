@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><style name="Theme.MohasabatBagalati" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+<item name="colorPrimary">@color/ui_primary</item><item name="colorPrimaryVariant">@color/ui_primary_dark</item>
+<item name="colorSecondary">@color/ui_secondary</item><item name="android:colorAccent">@color/ui_secondary</item>
+<item name="android:statusBarColor">@color/ui_background</item><item name="android:navigationBarColor">@color/ui_background</item>
+<item name="android:windowBackground">@color/ui_background</item><item name="android:fontFamily">sans</item>
+</style></resources>
