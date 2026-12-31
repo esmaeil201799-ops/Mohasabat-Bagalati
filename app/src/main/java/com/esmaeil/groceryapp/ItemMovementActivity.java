@@ -9,7 +9,6 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -26,15 +25,12 @@ import java.util.concurrent.Executors;
 /** Read-only inventory control report. All Room reads run on a background executor. */
 public final class ItemMovementActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
-    private final List<InventoryItem> visibleItems = new ArrayList<>();
     private final List<ItemMovementRow> allRows = new ArrayList<>();
     private AppDatabase database;
     private LinearLayout results;
     private LinearLayout details;
     private EditText search;
     private Spinner movementFilter;
-    private TextView selectedItemTitle;
-    private InventoryItem selectedItem;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -77,8 +73,6 @@ public final class ItemMovementActivity extends AppCompatActivity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    visibleItems.clear();
-                    visibleItems.addAll(items);
                     results.removeAllViews();
                     if (items.isEmpty()) {
                         results.addView(text("لا توجد أصناف مطابقة للبحث.", 14,
@@ -123,7 +117,6 @@ public final class ItemMovementActivity extends AppCompatActivity {
                 String unitName = database.inventoryDao().getUnitName(current.baseUnitId);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    selectedItem = item;
                     allRows.clear();
                     if (rows != null) allRows.addAll(rows);
                     if (ledgerRows != null) {
@@ -158,8 +151,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
     private void renderDetails(InventoryItem item, ItemMovementSummary summary, String unitName) {
         details.setVisibility(View.VISIBLE);
         details.removeAllViews();
-        selectedItemTitle = text(item.itemName, 21, R.color.ui_primary_dark, true);
-        details.addView(card(selectedItemTitle));
+        details.addView(card(text(item.itemName, 21, R.color.ui_primary_dark, true)));
         details.addView(text("الرصيد الحالي: " + quantity(item.quantityScaled) + " "
                 + (unitName == null ? "" : unitName) + "  •  " + item.currencyCode,
                 16, R.color.ui_text_primary, true));
@@ -220,7 +212,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
                     + "الطرف: " + row.counterpartyName + "\n"
                     + "التاريخ: " + date + "\n"
                     + "الكمية: " + quantity + "    القيمة: " + amount + "\n"
-                    + "مرجع الفاتورة: " + row.invoiceId,
+                    + "مرجع المستند: " + row.invoiceId,
                     14, R.color.ui_text_primary, false);
             entry.setBackgroundResource(R.drawable.bg_ui_card);
             entry.setPadding(dp(13), dp(11), dp(13), dp(11));
@@ -274,10 +266,6 @@ public final class ItemMovementActivity extends AppCompatActivity {
         view.setGravity(android.view.Gravity.RIGHT);
         view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         return view;
-    }
-
-    private String safeUnit(String unitId) {
-        return unitId == null ? "" : unitId;
     }
 
     private String quantity(long scaled) {
