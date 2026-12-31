@@ -2077,8 +2077,140 @@ public class RoomPersistenceTest {
         }
     }
 
+
+    @Test
+    public void migrationTenToFourteenPreservesAccountingInventoryAndHistoricalNullShiftLinks()
+            throws IOException {
+        createVersionTwelveDatabase();
+        SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO inventory_items "
+                + "(itemId, itemName, barcode, quantity, quantityScaled, "
+                + "purchasePriceAverage, sellingPrice, minStockAlert) VALUES "
+                + "('migration-10-stock', 'Legacy v10 stock', 'legacy-v10-barcode', "
+                + "7, 7000000, 23, 30, 0)");
+        legacy.execSQL("INSERT INTO stock_movements "
+                + "(movementId, itemId, referenceId, movementType, quantityChange, "
+                + "quantityChangeScaled, costAtTheTime, date) VALUES "
+                + "('migration-10-movement', 'migration-10-stock', 'legacy-v10-ref', "
+                + "'LEGACY', 2, 2000000, 23, '2026-12-01')");
+        legacy.execSQL("INSERT INTO accounts "
+                + "(accountId, accountName, accountType, balance) VALUES "
+                + "('migration-10-debit', 'Legacy debit', 'ASSET', 425), "
+                + "('migration-10-credit', 'Legacy credit', 'LIABILITY', -425)");
+        legacy.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, "
+                + "totalDebit, totalCredit, isPosted) VALUES "
+                + "('migration-10-entry', '2026-12-01', 'Legacy v10 journal', "
+                + "'LEGACY', 'legacy-v10-entry', 425, 425, 0)");
+        legacy.execSQL("INSERT INTO journal_lines "
+                + "(lineId, entryId, accountId, debit, credit) VALUES "
+                + "('migration-10-line-debit', 'migration-10-entry', "
+                + "'migration-10-debit', 425, 0), "
+                + "('migration-10-line-credit', 'migration-10-entry', "
+                + "'migration-10-credit', 0, 425)");
+        legacy.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) VALUES "
+                + "('migration-10-cash', 'Legacy cash', 'YER', 1, 100)");
+        legacy.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt) VALUES "
+                + "('migration-10-cash-movement', 'migration-10-cash', "
+                + "'LEGACY', 'legacy-v10-cash', 125, 110)");
+
+        // Reconstruct a genuine version-10 shape from the exported v12 fixture:
+        // remove only columns/tables introduced by migrations 10->11 and 11->12.
+        legacy.execSQL("DROP TABLE return_reversals");
+        legacy.execSQL("DROP INDEX index_journal_entries_sourceType");
+        legacy.execSQL("DROP INDEX index_journal_entries_sourceId");
+        legacy.execSQL("DROP INDEX index_journal_entries_referenceNumber");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceType");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN sourceId");
+        legacy.execSQL("ALTER TABLE journal_entries DROP COLUMN referenceNumber");
+        legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostBefore");
+        legacy.execSQL("ALTER TABLE stock_movements DROP COLUMN averageCostAfter");
+        legacy.execSQL("DROP TABLE item_barcodes");
+        legacy.execSQL("ALTER TABLE invoice_lines DROP COLUMN selectedUnitId");
+        legacy.execSQL("ALTER TABLE invoice_lines DROP COLUMN selectedUnitName");
+        legacy.execSQL("ALTER TABLE unit_conversions DROP COLUMN isActive");
+        legacy.execSQL("PRAGMA user_version = 10");
+        legacy.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            assertEquals(14, database.getVersion());
+            assertEquals(1, countRows(migrated, "inventory_items"));
+            assertEquals(1, countRows(migrated, "stock_movements"));
+            assertEquals(2, countRows(migrated, "accounts"));
+            assertEquals(1, countRows(migrated, "journal_entries"));
+            assertEquals(2, countRows(migrated, "journal_lines"));
+            assertEquals(1, countRows(migrated, "cash_movements"));
+
+            try (Cursor stock = database.query(
+                    "SELECT quantity, quantityScaled, purchasePriceAverage "
+                            + "FROM inventory_items WHERE itemId = 'migration-10-stock'")) {
+                assertTrue(stock.moveToFirst());
+                assertEquals(7L, stock.getLong(0));
+                assertEquals(7_000_000L, stock.getLong(1));
+                assertEquals(23L, stock.getLong(2));
+            }
+            try (Cursor movements = database.query(
+                    "SELECT quantityChange, quantityChangeScaled FROM stock_movements "
+                            + "WHERE movementId = 'migration-10-movement'")) {
+                assertTrue(movements.moveToFirst());
+                assertEquals(2L, movements.getLong(0));
+                assertEquals(2_000_000L, movements.getLong(1));
+            }
+            try (Cursor balances = database.query(
+                    "SELECT SUM(balance) FROM accounts WHERE accountId LIKE 'migration-10-%'")) {
+                assertTrue(balances.moveToFirst());
+                assertEquals(0L, balances.getLong(0));
+            }
+            try (Cursor journal = database.query(
+                    "SELECT totalDebit, totalCredit, shiftId FROM journal_entries "
+                            + "WHERE entryId = 'migration-10-entry'")) {
+                assertTrue(journal.moveToFirst());
+                assertEquals(425L, journal.getLong(0));
+                assertEquals(425L, journal.getLong(1));
+                assertTrue(journal.isNull(2));
+            }
+            try (Cursor lines = database.query(
+                    "SELECT SUM(debit), SUM(credit) FROM journal_lines "
+                            + "WHERE entryId = 'migration-10-entry'")) {
+                assertTrue(lines.moveToFirst());
+                assertEquals(425L, lines.getLong(0));
+                assertEquals(425L, lines.getLong(1));
+            }
+            try (Cursor cash = database.query(
+                    "SELECT amount, shiftId FROM cash_movements "
+                            + "WHERE movementId = 'migration-10-cash-movement'")) {
+                assertTrue(cash.moveToFirst());
+                assertEquals(125L, cash.getLong(0));
+                assertTrue(cash.isNull(1));
+            }
+            assertEquals(1, countRows(migrated, "item_barcodes"));
+
+            boolean invalidShiftRejected = false;
+            try {
+                database.execSQL("INSERT INTO cash_movements "
+                        + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                        + "VALUES ('migration-10-invalid-shift', 'migration-10-cash', "
+                        + "'TEST', 'invalid-shift', 1, 120, 'missing-shift')");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                invalidShiftRejected = true;
+            }
+            assertTrue(invalidShiftRejected);
+        } finally {
+            migrated.close();
+        }
+    }
+
     private AppDatabase openDatabase() {
-        return AppDatabase.open(context, TEST_DATABASE);
+        AppDatabase database = AppDatabase.open(context, TEST_DATABASE);
+        TenantIdentityProvider.configure(database, "room-test-tenant",
+                "room-test-installation", "room-test-branch");
+        return database;
     }
 
     private static void establishOwner(AppDatabase database) {
@@ -3259,6 +3391,146 @@ public class RoomPersistenceTest {
         }
     }
 
+
+    @Test
+    public void migrationThirteenToFourteenAddsOutboxWithoutChangingHistoricalRows()
+            throws IOException {
+        createVersionThirteenDatabase();
+        SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
+                context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
+                SQLiteDatabase.OPEN_READWRITE);
+        legacy.execSQL("INSERT INTO app_users "
+                + "(userId, username, role, isActive, createdAt) "
+                + "VALUES ('migration-13-user', 'migration-13-user', 'OWNER', 1, 100)");
+        legacy.execSQL("INSERT INTO cash_boxes "
+                + "(cashBoxId, name, currencyCode, isActive, createdAt) "
+                + "VALUES ('migration-13-cash', 'Migration cash', 'YER', 1, 100)");
+        legacy.execSQL("INSERT INTO work_shifts "
+                + "(shiftId, userId, cashBoxId, openedAt, openingCash, status) "
+                + "VALUES ('migration-13-shift', 'migration-13-user', "
+                + "'migration-13-cash', 100, 500, 'OPEN')");
+        legacy.execSQL("INSERT INTO cash_movements "
+                + "(movementId, cashBoxId, referenceType, referenceId, amount, createdAt, shiftId) "
+                + "VALUES ('migration-13-cash-movement', 'migration-13-cash', "
+                + "'LEGACY', 'legacy-cash', 125, 110, NULL)");
+        legacy.execSQL("INSERT INTO journal_entries "
+                + "(entryId, date, description, referenceType, referenceId, sourceType, "
+                + "sourceId, referenceNumber, totalDebit, totalCredit, isPosted, shiftId) "
+                + "VALUES ('migration-13-journal', '2026-12-30', 'Legacy journal', "
+                + "'LEGACY', 'legacy-journal', 'LEGACY', 'legacy-source', "
+                + "'LEGACY-13', 125, 125, 0, NULL)");
+        legacy.close();
+
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
+            assertEquals(14, database.getVersion());
+            assertEquals(1, countRows(migrated, "cash_movements"));
+            assertEquals(1, countRows(migrated, "journal_entries"));
+            try (Cursor historical = database.query(
+                    "SELECT shiftId FROM cash_movements WHERE movementId = 'migration-13-cash-movement'")) {
+                assertTrue(historical.moveToFirst());
+                assertTrue(historical.isNull(0));
+            }
+            try (Cursor historical = database.query(
+                    "SELECT shiftId FROM journal_entries WHERE entryId = 'migration-13-journal'")) {
+                assertTrue(historical.moveToFirst());
+                assertTrue(historical.isNull(0));
+            }
+            assertEquals(0, migrated.outboxDao().count());
+
+            OutboxService service = new OutboxService(migrated);
+            OutboxEvent first = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 200);
+            assertEquals(1L, first.sequence);
+            assertEquals("PENDING", first.state);
+            assertEquals(64, first.payloadHash.length());
+
+            OutboxEvent retry = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 201);
+            assertEquals(first.eventId, retry.eventId);
+            assertEquals(1, migrated.outboxDao().count());
+
+            boolean differentPayloadRejected = false;
+            try {
+                service.enqueue("tenant-a", "branch-a", "device-a",
+                        "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                        "idem-shared", "{\"total\":126}", 202);
+            } catch (IllegalStateException expected) {
+                differentPayloadRejected = true;
+            }
+            assertTrue(differentPayloadRejected);
+            assertEquals(1, migrated.outboxDao().count());
+
+            OutboxEvent next = service.enqueue("tenant-a", "branch-a", "device-a",
+                    "INVOICE", "invoice-1", "INVOICE_UPDATED", 1,
+                    "idem-next", "{\"total\":130}", 203);
+            assertEquals(2L, next.sequence);
+
+            OutboxEvent otherTenant = service.enqueue("tenant-b", "branch-b", "device-b",
+                    "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
+                    "idem-shared", "{\"total\":125}", 204);
+            assertEquals(1L, otherTenant.sequence);
+            assertEquals(3, migrated.outboxDao().count());
+        } finally {
+            migrated.close();
+        }
+    }
+
+    @Test
+    public void outboxIdentityIsRequiredAndExplicitlyConfigured() {
+        AppDatabase database = openDatabase();
+        try {
+            database.erpDao().deleteSetting(TenantIdentityProvider.TENANT_KEY);
+            boolean missingTenantRejected = false;
+            try { TenantIdentityProvider.requireIdentity(database); }
+            catch (IllegalArgumentException expected) { missingTenantRejected = true; }
+            assertTrue(missingTenantRejected);
+            database.erpDao().putSetting(TenantIdentityProvider.TENANT_KEY, "tenant-explicit");
+            database.erpDao().deleteSetting(TenantIdentityProvider.INSTALLATION_KEY);
+            boolean missingInstallationRejected = false;
+            try { new OutboxService(database).enqueueWithinTransaction("INVOICE", "id-1",
+                    "INVOICE_POSTED", 1, "missing-installation", "payload", 1); }
+            catch (IllegalArgumentException expected) { missingInstallationRejected = true; }
+            assertTrue(missingInstallationRejected);
+            String installation = TenantIdentityProvider.initializeInstallation(
+                    database, "tenant-explicit", null);
+            assertNotNull(installation);
+            assertEquals(installation, TenantIdentityProvider.requireIdentity(database).installationId);
+        } finally { database.close(); }
+    }
+
+    @Test
+    public void outboxParticipatesInCallerTransactionAndRejectsPayloadConflictAtomically() {
+        AppDatabase database = openDatabase();
+        try {
+            OutboxService outbox = new OutboxService(database);
+            OutboxEvent first = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_POSTED", 1, "atomic-key", "payload-v1", 10);
+            OutboxEvent retry = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_POSTED", 1, "atomic-key", "payload-v1", 11);
+            assertEquals(first.eventId, retry.eventId);
+            assertEquals(1L, first.sequence);
+            assertEquals(1, database.outboxDao().count());
+            boolean rejected = false;
+            try {
+                database.runInTransaction(() -> {
+                    database.erpDao().putSetting("test.atomic.rollback", "must-rollback");
+                    outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                            "INVOICE_POSTED", 1, "atomic-key", "payload-v2", 12);
+                });
+            } catch (IllegalStateException expected) { rejected = true; }
+            assertTrue(rejected);
+            assertNull(database.erpDao().getSetting("test.atomic.rollback"));
+            assertEquals(1, database.outboxDao().count());
+            OutboxEvent next = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_UPDATED", 1, "atomic-next", "payload-v3", 13);
+            assertEquals(2L, next.sequence);
+        } finally { database.close(); }
+    }
+
     private void createVersionTwelveDatabase() throws IOException {
         SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 12) {
             @Override
@@ -3314,5 +3586,64 @@ public class RoomPersistenceTest {
         legacyDatabase.getWritableDatabase();
         legacyDatabase.close();
     }
+
+
+
+    private void createVersionThirteenDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(context, MIGRATION_DATABASE, null, 13) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream(
+                                "com.esmaeil.groceryapp.AppDatabase/13.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 13 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) {
+                        schemaBytes.write(buffer, 0, read);
+                    }
+                    JSONObject exported = new JSONObject(
+                            new String(schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index)
+                                .optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int indexInEntity = 0; indexInEntity < indices.length();
+                             indexInEntity++) {
+                            JSONObject entityIndex = indices.getJSONObject(indexInEntity);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index)
+                                            .getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setupQueries = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setupQueries.length(); index++) {
+                        database.execSQL(setupQueries.getString(index));
+                    }
+                } catch (IOException | org.json.JSONException exception) {
+                    throw new IllegalStateException("Could not create exported Room v13 schema",
+                            exception);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy test database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
+    }
+
 
 }

@@ -361,6 +361,9 @@ public final class SaleService {
             AccountingAccounts.audit(database, actor.userId, "POST", "INVOICE",
                     invoiceId, "اعتماد بيع متعدد الأصناف، " + requestedLines.size()
                             + " صنفًا وإجمالي " + total, timestamp);
+            new OutboxService(database).enqueueWithinTransaction("INVOICE", invoiceId,
+                    "INVOICE_POSTED", 1, "sale:" + idempotencyKey,
+                    "SALE:" + invoiceId + ":" + total + ":" + amountPaid, timestamp);
             result[0] = invoice;
         });
         return result[0];

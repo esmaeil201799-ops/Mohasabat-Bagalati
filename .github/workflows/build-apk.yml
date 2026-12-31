@@ -115,6 +115,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Commit generated Room v14 schema to sync preparation branch
+        if: success() && github.ref == 'refs/heads/feature/sync-and-upgrade-prep' && github.event_name == 'push'
+        run: |
+          test -s app/schemas/com.esmaeil.groceryapp.AppDatabase/12.json
+          test -s app/schemas/com.esmaeil.groceryapp.AppDatabase/13.json
+          test -s app/schemas/com.esmaeil.groceryapp.AppDatabase/14.json
+          python3 -c "import json; p='app/schemas/com.esmaeil.groceryapp.AppDatabase/14.json'; d=json.load(open(p))['database']; assert d['version'] == 14"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas/com.esmaeil.groceryapp.AppDatabase/14.json
+          if git diff --cached --quiet; then
+            echo "Room schema v14 is already committed."
+          else
+            git commit -m "chore(room): commit exported schema v14"
+            git push origin HEAD:feature/sync-and-upgrade-prep
+          fi
+
       - name: Commit generated Room schemas to the workshift branch
         if: success() && github.ref == 'refs/heads/feature/workshift-integration-hardening' && github.event_name == 'push'
         run: |

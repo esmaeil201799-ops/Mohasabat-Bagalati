@@ -30,17 +30,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         WorkShift.class,
         LegacyRecord.class,
         ItemBarcode.class,
-        ReturnReversal.class
-}, version = 13, exportSchema = true)
+        ReturnReversal.class,
+        OutboxEvent.class
+}, version = 14, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 13;
+    public static final int SCHEMA_VERSION = 14;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
     public abstract ErpDao erpDao();
     public abstract ReturnReversalDao returnReversalDao();
+    public abstract OutboxDao outboxDao();
 
     public static AppDatabase open(Context context) {
         return open(context, DATABASE_NAME);
@@ -51,7 +53,7 @@ public abstract class AppDatabase extends RoomDatabase {
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
                         MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                        MIGRATION_11_12, MIGRATION_12_13)
+                        MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -464,6 +466,31 @@ public abstract class AppDatabase extends RoomDatabase {
                     + "REFERENCES work_shifts(shiftId) ON UPDATE NO ACTION ON DELETE RESTRICT");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_shiftId "
                     + "ON journal_entries(shiftId)");
+        }
+    };
+
+    public static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS outbox_events ("
+                    + "eventId TEXT NOT NULL PRIMARY KEY, "
+                    + "tenantId TEXT NOT NULL, branchId TEXT, installationId TEXT NOT NULL, "
+                    + "aggregateType TEXT NOT NULL, aggregateId TEXT NOT NULL, sequence INTEGER NOT NULL, "
+                    + "eventType TEXT NOT NULL, payloadVersion INTEGER NOT NULL, "
+                    + "payload TEXT NOT NULL, payloadHash TEXT NOT NULL, idempotencyKey TEXT NOT NULL, "
+                    + "occurredAt INTEGER NOT NULL, state TEXT NOT NULL, attemptCount INTEGER NOT NULL, "
+                    + "nextAttemptAt INTEGER, lastErrorCode TEXT, createdAt INTEGER NOT NULL, "
+                    + "acknowledgedAt INTEGER, serverVersion INTEGER, serverReceipt TEXT)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_outbox_events_tenantId_idempotencyKey "
+                    + "ON outbox_events(tenantId, idempotencyKey)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_outbox_events_tenantId_aggregateType_aggregateId_sequence "
+                    + "ON outbox_events(tenantId, aggregateType, aggregateId, sequence)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_events_state_nextAttemptAt "
+                    + "ON outbox_events(state, nextAttemptAt)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_events_createdAt "
+                    + "ON outbox_events(createdAt)");
         }
     };
 

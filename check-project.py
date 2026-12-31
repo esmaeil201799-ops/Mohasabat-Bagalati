@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import re, sys, zipfile
+import json, re, sys, zipfile
 root = Path(__file__).resolve().parent
 html = root / 'app/src/main/assets/index.html'
 assert html.is_file(), 'index.html missing'
@@ -20,7 +20,11 @@ sale_service = (java_root / 'com/esmaeil/groceryapp/SaleService.java').read_text
 assert 'Room.databaseBuilder' in database, 'Room database builder missing'
 assert 'AppDatabase.open' in main_activity, 'Main activity is not connected to Room'
 assert 'fallbackToDestructiveMigration' not in database, 'destructive migration fallback is forbidden'
-assert 'version = 13' in database and 'SCHEMA_VERSION = 13' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database and 'MIGRATION_12_13' in database, 'Room schema 13 migration chain missing'
+assert 'version = 14' in database and 'SCHEMA_VERSION = 14' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database and 'MIGRATION_12_13' in database and 'MIGRATION_13_14' in database, 'Room schema 14 migration chain missing'
+schema_v13 = json.loads((root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/13.json').read_text(encoding='utf-8'))['database']
+assert schema_v13['version'] == 13 and schema_v13['identityHash'] == '6ca106831973dcbd35da41c1f93c88a2', 'Room v13 historical schema identity changed'
+assert 'OutboxEvent.class' in database and 'outboxDao()' in database, 'Room Outbox entity/DAO registration missing'
+assert 'MIGRATION_13_14' in database and 'CREATE TABLE IF NOT EXISTS outbox_events' in database, 'Outbox v13-to-v14 additive migration missing'
 assert 'database.runInTransaction' in sale_service, 'sales are not posted transactionally'
 assert 'import android.database.sqlite.SQLiteOpenHelper' not in java_sources
 assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources
@@ -35,6 +39,7 @@ room_test = (root / 'app/src/test/java/com/esmaeil/groceryapp/RoomPersistenceTes
 assert room_test.is_file(), 'Room persistence tests missing'
 room_test_source = room_test.read_text(encoding='utf-8')
 assert 'migrationTwelveToThirteenAddsNullableShiftLinksAndPreservesHistoricalRows' in room_test_source, 'Room 12-to-13 migration coverage missing'
+assert 'migrationThirteenToFourteenAddsOutboxWithoutChangingHistoricalRows' in room_test_source, 'Room 13-to-14 Outbox migration coverage missing'
 assert 'inventoryAndPartnersSurviveDatabaseCloseAndReopen' in room_test_source
 assert 'migrationFromVersionFourPreservesInventoryAndJournalData' in room_test_source
 for test_name in ('migrationFromVersionSixAddsLogicalDeleteWithoutChangingExistingRows',

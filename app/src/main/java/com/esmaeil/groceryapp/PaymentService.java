@@ -190,6 +190,10 @@ public final class PaymentService {
             AccountingAccounts.audit(database, actor.userId, "POST", "PAYMENT",
                     payment.paymentId, receipt ? "سند قبض موزع على عدة فواتير"
                             : "سند سداد موزع على عدة فواتير", now);
+            new OutboxService(database).enqueueWithinTransaction("PAYMENT", payment.paymentId,
+                    "PAYMENT_POSTED", 1, "payment:" + idempotencyKey,
+                    (receipt ? "RECEIPT:" : "SUPPLIER_PAYMENT:") + payment.paymentId
+                            + ":" + payment.amount, now);
             result[0] = payment;
         });
         return result[0];
@@ -440,6 +444,10 @@ public final class PaymentService {
                                             ? "سند قبض مع خصم تسوية 2.5%: " + settlementDiscount
                                             : "تسجيل سند قبض")
                                     : "تسجيل سند سداد"), timestamp);
+            new OutboxService(database).enqueueWithinTransaction("PAYMENT", payment.paymentId,
+                    "PAYMENT_POSTED", 1, "payment:" + idempotencyKey,
+                    (receipt ? "RECEIPT:" : "SUPPLIER_PAYMENT:") + payment.paymentId
+                            + ":" + payment.amount + ":" + payment.discount, timestamp);
             result[0] = payment;
         });
         return result[0];
@@ -572,6 +580,9 @@ public final class PaymentService {
                     original.paymentId, "سبب العكس: " + reason.trim()
                             + (original.discount > 0
                                     ? "؛ عكس خصم التسوية: " + original.discount : ""), timestamp);
+            new OutboxService(database).enqueueWithinTransaction("PAYMENT", reversal.paymentId,
+                    "PAYMENT_REVERSED", 1, "payment-reversal:" + reversalKey,
+                    "PAYMENT_REVERSAL:" + original.paymentId + ":" + reversal.amount, timestamp);
             result[0] = reversal;
         });
         return result[0];
@@ -669,6 +680,9 @@ public final class PaymentService {
             AccountingEngine.postLines(database, entry, lines);
             AccountingAccounts.audit(database, actor.userId, "REVERSE", "PAYMENT",
                     original.paymentId, "عكس سند موزع. السبب: " + reason, now);
+            new OutboxService(database).enqueueWithinTransaction("PAYMENT", reversal.paymentId,
+                    "PAYMENT_REVERSED", 1, "payment-reversal:" + reversal.idempotencyKey,
+                    "PAYMENT_REVERSAL:" + original.paymentId + ":" + reversal.amount, now);
             return reversal;
         } catch (JSONException exception) {
             throw new IllegalStateException("تفاصيل توزيع السند تالفة؛ لم تُعكس العملية", exception);
