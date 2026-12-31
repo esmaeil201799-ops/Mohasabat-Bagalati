@@ -171,7 +171,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
         totals.addView(summaryLine("رصيد افتتاحي", summary.openingQuantityScaled));
         totals.addView(summaryLine("مشتريات واردة", summary.purchasedQuantityScaled));
         totals.addView(summaryLine("مبيعات", -summary.soldQuantityScaled));
-        totals.addView(summaryLine("مرتجعات بيع أعادت للمخزون", summary.returnedQuantityScaled));
+        totals.addView(summaryLine("إجمالي مرتجعات البيع المسجلة", summary.returnedQuantityScaled));
         totals.addView(summaryLine("مرتجعات شراء", summary.purchaseReturnedQuantityScaled));
         totals.addView(summaryLine("صافي تسويات الجرد", summary.adjustmentQuantityScaled));
         totals.addView(summaryLine("صافي حركة سجل المخزون", summary.netMovementScaled));
