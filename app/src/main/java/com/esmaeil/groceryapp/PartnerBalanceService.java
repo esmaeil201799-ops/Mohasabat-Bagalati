@@ -52,11 +52,14 @@ public final class PartnerBalanceService {
     }
 
     static long balanceMovement(String partnerType, long debit, long credit) {
+        if (debit < 0 || credit < 0 || (debit > 0 && credit > 0)) {
+            throw new IllegalArgumentException("سطر حركة الطرف غير صالح");
+        }
         if (BusinessPartner.TYPE_CUSTOMER.equals(partnerType)) {
-            return Math.subtractExact(debit, credit);
+            return FinancialMath.subtract(debit, credit);
         }
         if (BusinessPartner.TYPE_SUPPLIER.equals(partnerType)) {
-            return Math.subtractExact(credit, debit);
+            return FinancialMath.subtract(credit, debit);
         }
         throw new IllegalArgumentException("نوع الطرف غير معروف");
     }
