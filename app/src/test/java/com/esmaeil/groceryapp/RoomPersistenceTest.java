@@ -3413,7 +3413,7 @@ public class RoomPersistenceTest {
 
     @Test
     public void migrationThirteenToFourteenAddsOutboxWithoutChangingHistoricalRows()
-            throws IOException {
+            throws IOException, java.security.GeneralSecurityException {
         createVersionThirteenDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
                 context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
