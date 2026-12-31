@@ -33,17 +33,22 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        scroll.setBackgroundColor(getColor(R.color.ui_background));
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         int padding = (int) (16 * getResources().getDisplayMetrics().density);
         column.setPadding(padding, padding, padding, padding);
+        column.setBackgroundColor(getColor(R.color.ui_background));
         TextView title = new TextView(this);
         title.setText("المستند المصدر للحركة المحاسبية");
         title.setTextSize(21);
+        title.setTextColor(getColor(R.color.ui_primary_dark));
         column.addView(title);
         content = new TextView(this);
         content.setTextSize(15);
+        content.setTextColor(getColor(R.color.ui_text_primary));
+        content.setBackgroundResource(R.drawable.bg_ui_card);
         content.setPadding(0, padding, 0, padding);
         column.addView(content);
         scroll.addView(column);
