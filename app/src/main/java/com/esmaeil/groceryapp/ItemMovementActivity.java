@@ -145,6 +145,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
         totals.addView(summaryLine("مشتريات واردة", summary.purchasedQuantityScaled));
         totals.addView(summaryLine("مبيعات", -summary.soldQuantityScaled));
         totals.addView(summaryLine("مرتجعات بيع أعادت للمخزون", summary.returnedQuantityScaled));
+        totals.addView(summaryLine("مرتجعات شراء", summary.purchaseReturnedQuantityScaled));
         totals.addView(summaryLine("صافي تسويات الجرد", summary.adjustmentQuantityScaled));
         totals.addView(summaryLine("صافي حركة سجل المخزون", summary.netMovementScaled));
         LinearLayout.LayoutParams totalLp = new LinearLayout.LayoutParams(
