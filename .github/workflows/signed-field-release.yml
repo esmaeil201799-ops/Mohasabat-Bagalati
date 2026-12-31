@@ -81,11 +81,11 @@ jobs:
           SIGNED_APK="$RUNNER_TEMP/app-release-signed.apk"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
-          zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$ALIGNED_APK"
-          apksigner sign --ks "$KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$ALIGNED_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --out "$SIGNED_APK" "$ALIGNED_APK"
-          apksigner verify --verbose "$SIGNED_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$SIGNED_APK"
           mkdir -p app/build/outputs/field-release
           cp "$SIGNED_APK" app/build/outputs/field-release/Mohasabat-Bagalati-field-rc1-signed.apk
           rm -f "$KEYSTORE_PATH" "$ALIGNED_APK" "$SIGNED_APK"
