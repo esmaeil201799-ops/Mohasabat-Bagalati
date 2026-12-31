@@ -195,20 +195,36 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
         Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
-        AppUser currentUser = SessionManager.currentUser(database);
-        if (currentUser == null || !SessionManager.isAllowed(
-                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            closePeriodButton.setVisibility(View.GONE);
-        } else {
-            closePeriodButton.setOnClickListener(view -> showAccountingPeriodCloseDialog());
-        }
         Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
-        if (currentUser == null || !SessionManager.isAllowed(
-                currentUser.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            scheduleCloseButton.setVisibility(View.GONE);
-        } else {
-            scheduleCloseButton.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
-        }
+        closePeriodButton.setEnabled(false);
+        scheduleCloseButton.setEnabled(false);
+        databaseExecutor.execute(() -> {
+            try {
+                AppUser currentUser = SessionManager.currentUser(database);
+                boolean canManageAccounting = currentUser != null
+                        && SessionManager.isAllowed(currentUser.role,
+                                SessionManager.Permission.MANAGE_ACCOUNTING);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!canManageAccounting) {
+                        closePeriodButton.setVisibility(View.GONE);
+                        scheduleCloseButton.setVisibility(View.GONE);
+                        return;
+                    }
+                    closePeriodButton.setOnClickListener(view -> showAccountingPeriodCloseDialog());
+                    scheduleCloseButton.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
+                    closePeriodButton.setEnabled(true);
+                    scheduleCloseButton.setEnabled(true);
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    closePeriodButton.setVisibility(View.GONE);
+                    scheduleCloseButton.setVisibility(View.GONE);
+                    showDatabaseError("تعذر التحقق من صلاحيات الإقفال", exception);
+                });
+            }
+        });
         databaseExecutor.execute(() -> {
             try {
                 AccountingPeriodScheduler.scheduleNext(database, this);
@@ -240,14 +256,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAccountingPeriodScheduleDialog() {
-        AppUser actor = SessionManager.currentUser(database);
-        if (actor == null || !SessionManager.isAllowed(
-                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            showMessage("جدولة الإقفال متاحة للمالك والمدير فقط");
-            return;
-        }
         databaseExecutor.execute(() -> {
             try {
+                SessionManager.require(database, SessionManager.Permission.MANAGE_ACCOUNTING);
                 String saved = database.erpDao().getSetting(AccountingPeriodScheduler.SETTING_KEY);
                 String last = database.erpDao().getSetting(AccountingPeriodScheduler.LAST_RESULT_KEY);
                 runOnUiThread(() -> {
@@ -298,12 +309,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showAccountingPeriodCloseDialog() {
-        AppUser actor = SessionManager.currentUser(database);
-        if (actor == null || !SessionManager.isAllowed(
-                actor.role, SessionManager.Permission.MANAGE_ACCOUNTING)) {
-            showMessage("إقفال الفترات متاح للمالك والمدير فقط");
-            return;
-        }
         Calendar previousMonth = Calendar.getInstance(
                 java.util.TimeZone.getTimeZone("UTC"), Locale.ROOT);
         previousMonth.add(Calendar.MONTH, -1);
@@ -325,6 +330,8 @@ public class MainActivity extends AppCompatActivity {
                     String period = periodInput.getText().toString().trim();
                     databaseExecutor.execute(() -> {
                         try {
+                            SessionManager.require(database,
+                                    SessionManager.Permission.MANAGE_ACCOUNTING);
                             PeriodCloseService service = new PeriodCloseService(database);
                             boolean alreadyClosed = service.isMonthClosed(period);
                             service.closeMonth(period);

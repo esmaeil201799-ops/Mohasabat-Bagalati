@@ -32,12 +32,13 @@ public class LoginActivity extends AppCompatActivity {
     private Button btnBiometric;
     private TextView tvForgotPassword;
     private boolean ownerSetupRequired;
+    private volatile boolean databaseReady;
+    private boolean databaseLoading;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
-        database = AppDatabase.open(getApplicationContext());
 
         etUsername = findViewById(R.id.etUsername);
         etPassword = findViewById(R.id.etPassword);
@@ -49,6 +50,9 @@ public class LoginActivity extends AppCompatActivity {
         findViewById(R.id.tvAboutApp).setOnClickListener(v ->
                 startActivity(new Intent(this, AboutActivity.class)));
         btnLogin.setEnabled(false);
+        btnBiometric.setEnabled(false);
+        tvForgotPassword.setEnabled(false);
+        btnLogin.setText("جارٍ تهيئة قاعدة البيانات...");
         btnLogin.setOnClickListener(v -> authenticateOrInitializeOwner());
         tvForgotPassword.setOnClickListener(v -> showRecoveryDialog());
         btnBiometric.setOnClickListener(v -> loginWithBiometric());
@@ -57,31 +61,69 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void refreshSetupMode() {
+        if (databaseLoading || isFinishing()) {
+            return;
+        }
+        databaseLoading = true;
+        databaseReady = false;
+        btnLogin.setEnabled(false);
+        btnBiometric.setEnabled(false);
+        tvForgotPassword.setEnabled(false);
+        btnLogin.setText("جارٍ تهيئة قاعدة البيانات...");
         databaseExecutor.execute(() -> {
-            boolean noUsers = database.erpDao().countAppUsers() == 0;
-            runOnUiThread(() -> {
-                if (isFinishing()) {
-                    return;
+            try {
+                if (database == null) {
+                    database = AppDatabase.open(getApplicationContext());
                 }
-                ownerSetupRequired = noUsers;
-                etUsername.setHint(noUsers ? "اسم مستخدم المالك الجديد" : "اسم المستخدم");
-                etPassword.setHint("PIN (6 إلى 12 رقمًا)");
-                etPassword.setInputType(InputType.TYPE_CLASS_NUMBER
-                        | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-                etPinConfirm.setVisibility(noUsers ? EditText.VISIBLE : EditText.GONE);
-                btnLogin.setText(noUsers ? "تهيئة حساب المالك" : "تسجيل الدخول");
-                tvForgotPassword.setVisibility(noUsers ? TextView.GONE : TextView.VISIBLE);
-                boolean canUseBiometric = BiometricManager.from(this).canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                        == BiometricManager.BIOMETRIC_SUCCESS;
-                btnBiometric.setVisibility(!noUsers && canUseBiometric
-                        && BiometricLogin.hasCredential(this) ? Button.VISIBLE : Button.GONE);
-                btnLogin.setEnabled(true);
-            });
+                boolean noUsers = database.erpDao().countAppUsers() == 0;
+                runOnUiThread(() -> {
+                    databaseLoading = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    databaseReady = true;
+                    ownerSetupRequired = noUsers;
+                    etUsername.setHint(noUsers ? "اسم مستخدم المالك الجديد" : "اسم المستخدم");
+                    etPassword.setHint("PIN (6 إلى 12 رقمًا)");
+                    etPassword.setInputType(InputType.TYPE_CLASS_NUMBER
+                            | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+                    etPinConfirm.setVisibility(noUsers ? EditText.VISIBLE : EditText.GONE);
+                    btnLogin.setText(noUsers ? "تهيئة حساب المالك" : "تسجيل الدخول");
+                    tvForgotPassword.setVisibility(noUsers ? TextView.GONE : TextView.VISIBLE);
+                    tvForgotPassword.setEnabled(!noUsers);
+                    boolean canUseBiometric = BiometricManager.from(this).canAuthenticate(
+                            BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                            == BiometricManager.BIOMETRIC_SUCCESS;
+                    boolean biometricAvailable = !noUsers && canUseBiometric
+                            && BiometricLogin.hasCredential(this);
+                    btnBiometric.setVisibility(biometricAvailable ? Button.VISIBLE : Button.GONE);
+                    btnBiometric.setEnabled(biometricAvailable);
+                    btnLogin.setOnClickListener(v -> authenticateOrInitializeOwner());
+                    btnLogin.setEnabled(true);
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> {
+                    databaseLoading = false;
+                    if (isFinishing() || isDestroyed()) return;
+                    databaseReady = false;
+                    ownerSetupRequired = false;
+                    btnBiometric.setVisibility(Button.GONE);
+                    btnBiometric.setEnabled(false);
+                    tvForgotPassword.setEnabled(false);
+                    btnLogin.setText("إعادة محاولة فتح قاعدة البيانات");
+                    btnLogin.setOnClickListener(v -> refreshSetupMode());
+                    btnLogin.setEnabled(true);
+                    showMessage("تعذر فتح قاعدة البيانات المحلية أو التحقق من ترحيلها: "
+                            + errorMessage(exception)
+                            + ". لم تُحذف أي بيانات؛ أعد المحاولة أو احتفظ بسجل الخطأ.");
+                });
+            }
         });
     }
 
     private void authenticateOrInitializeOwner() {
+        if (!databaseReady || database == null) {
+            refreshSetupMode();
+            return;
+        }
         String username = etUsername.getText().toString();
         char[] pin = etPassword.getText().toString().toCharArray();
         char[] confirmation = etPinConfirm.getText().toString().toCharArray();
@@ -126,6 +168,10 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void showRecoveryDialog() {
+        if (!databaseReady || database == null) {
+            showMessage("قاعدة البيانات غير جاهزة؛ أعد المحاولة أولاً");
+            return;
+        }
         LinearLayout form = createForm();
         EditText username = addField(form, "اسم المستخدم", false);
         EditText recoveryCode = addField(form, "رمز الاستعادة", false);
@@ -238,6 +284,10 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     private void loginWithBiometric() {
+        if (!databaseReady || database == null) {
+            showMessage("قاعدة البيانات غير جاهزة؛ أعد المحاولة أولاً");
+            return;
+        }
         try {
             authenticateBiometric(BiometricLogin.createDecryptCipher(this),
                     new BiometricPrompt.AuthenticationCallback() {
@@ -335,7 +385,9 @@ public class LoginActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (database != null) {
-            databaseExecutor.execute(database::close);
+            AppDatabase databaseToClose = database;
+            database = null;
+            databaseExecutor.execute(databaseToClose::close);
         }
         databaseExecutor.shutdown();
     }
