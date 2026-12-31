@@ -34,8 +34,14 @@ public final class OutboxSyncWorker extends Worker {
         }
 
         OutboxPayloadCipher cipher = new OutboxPayloadCipher(OutboxPayloadKeyProviders.getDefault());
+        long now = System.currentTimeMillis();
         List<OutboxEvent> events = database.outboxDao()
-                .findDeliverable(config.tenantId, System.currentTimeMillis(), BATCH_SIZE);
+                .findDeliverable(config.tenantId, now, BATCH_SIZE);
+        if (events.isEmpty()) {
+            Long nextAttempt = database.outboxDao().earliestScheduledAttempt(config.tenantId);
+            // Keep WorkManager alive until a persisted backoff deadline becomes eligible.
+            return nextAttempt != null && nextAttempt > now ? Result.retry() : Result.success();
+        }
         boolean retryNeeded = false;
         for (OutboxEvent event : events) {
             try {
