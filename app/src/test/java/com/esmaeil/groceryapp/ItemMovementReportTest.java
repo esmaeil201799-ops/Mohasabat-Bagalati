@@ -59,6 +59,8 @@ public class ItemMovementReportTest {
                 "POSTED", 3_000_000L, 200L);
         insertInvoiceLine("draft-1", "SALE_CREDIT", customer.partnerId,
                 "DRAFT", 9_000_000L, 300L);
+        addMovement(item.itemId, "SALE", -2_000_000L);
+        addMovement(item.itemId, "SALE", -3_000_000L);
 
         AtomicReference<ItemMovementSummary> summaryRef = new AtomicReference<>();
         AtomicReference<List<ItemMovementRow>> rowsRef = new AtomicReference<>();
