@@ -66,6 +66,12 @@ public final class ItemMovementActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 List<InventoryItem> items = database.inventoryDao().searchItems(requested);
+                List<String> unitNames = new ArrayList<>();
+                for (InventoryItem item : items) {
+                    String unit = item.baseUnitId == null ? null
+                            : database.inventoryDao().getUnitName(item.baseUnitId);
+                    unitNames.add(unit == null ? "" : unit);
+                }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     visibleItems.clear();
