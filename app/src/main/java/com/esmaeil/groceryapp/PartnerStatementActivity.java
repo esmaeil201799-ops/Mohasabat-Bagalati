@@ -93,7 +93,6 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         statementText.setPadding(padding, padding, padding, padding);
         statementText.setTextColor(getColor(R.color.ui_text_primary));
         statementText.setBackgroundResource(R.drawable.bg_ui_card);
-        statementText.setPadding(0, padding, 0, padding);
         content.addView(statementText);
 
         scroll.addView(content);
