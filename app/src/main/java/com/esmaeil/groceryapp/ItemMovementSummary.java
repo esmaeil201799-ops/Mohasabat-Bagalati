@@ -6,6 +6,7 @@ public final class ItemMovementSummary {
     public long purchasedQuantityScaled;
     public long soldQuantityScaled;
     public long returnedQuantityScaled;
+    public long purchaseReturnedQuantityScaled;
     public long adjustmentQuantityScaled;
     public long netMovementScaled;
 }
