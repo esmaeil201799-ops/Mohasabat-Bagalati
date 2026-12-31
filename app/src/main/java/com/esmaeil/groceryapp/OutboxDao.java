@@ -49,6 +49,10 @@ public interface OutboxDao {
             + "WHERE eventId = :eventId AND state IN ('PENDING','RETRY')")
     int markFailed(String eventId, String errorCode);
 
+    @Query("SELECT MIN(nextAttemptAt) FROM outbox_events WHERE tenantId = :tenantId "
+            + "AND state IN ('PENDING','RETRY') AND nextAttemptAt IS NOT NULL")
+    Long earliestScheduledAttempt(String tenantId);
+
     @Query("SELECT COUNT(*) FROM outbox_events")
     int count();
 }
