@@ -73,6 +73,7 @@ public class RoomPersistenceTest {
 
     @Before
     public void setUp() {
+        OutboxPayloadKeyProviders.setForTests(new InMemoryOutboxEncryptionKeyProvider());
         context = ApplicationProvider.getApplicationContext();
         context.deleteDatabase(TEST_DATABASE);
         context.deleteDatabase(MIGRATION_DATABASE);
@@ -81,10 +82,28 @@ public class RoomPersistenceTest {
 
     @After
     public void tearDown() {
+        OutboxPayloadKeyProviders.clearTestProvider();
         SessionManager.clear();
         context.deleteDatabase(TEST_DATABASE);
         context.deleteDatabase(MIGRATION_DATABASE);
         context.deleteDatabase(BACKUP_DATABASE);
+    }
+
+    @Test
+    public void outboxPayloadEncryptionKeepsRoomVersionFourteenSchemaIdentity() throws Exception {
+        try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                .getResourceAsStream("com.esmaeil.groceryapp.AppDatabase/14.json")) {
+            assertNotNull(schemaStream);
+            ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = schemaStream.read(buffer)) != -1) schemaBytes.write(buffer, 0, read);
+            JSONObject exported = new JSONObject(new String(
+                    schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+            assertEquals(14, exported.getJSONObject("database").getInt("version"));
+            assertEquals("d271224f312d7616b878c3fbc6b31272",
+                    exported.getJSONObject("database").getString("identityHash"));
+        }
     }
 
     @Test
@@ -3394,7 +3413,7 @@ public class RoomPersistenceTest {
 
     @Test
     public void migrationThirteenToFourteenAddsOutboxWithoutChangingHistoricalRows()
-            throws IOException {
+            throws IOException, java.security.GeneralSecurityException {
         createVersionThirteenDatabase();
         SQLiteDatabase legacy = SQLiteDatabase.openDatabase(
                 context.getDatabasePath(MIGRATION_DATABASE).getPath(), null,
@@ -3446,11 +3465,18 @@ public class RoomPersistenceTest {
             assertEquals(1L, first.sequence);
             assertEquals("PENDING", first.state);
             assertEquals(64, first.payloadHash.length());
+            assertTrue(first.payload.startsWith("v1."));
+            assertEquals("{\"total\":125}", new OutboxPayloadCipher(
+                    OutboxPayloadKeyProviders.getDefault()).decrypt(first.payload,
+                    first.tenantId, first.installationId, first.aggregateType,
+                    first.idempotencyKey, first.sequence));
 
             OutboxEvent retry = service.enqueue("tenant-a", "branch-a", "device-a",
                     "INVOICE", "invoice-1", "INVOICE_POSTED", 1,
                     "idem-shared", "{\"total\":125}", 201);
             assertEquals(first.eventId, retry.eventId);
+            assertEquals(first.payloadHash, retry.payloadHash);
+            assertEquals(first.payload, retry.payload);
             assertEquals(1, migrated.outboxDao().count());
 
             boolean differentPayloadRejected = false;
