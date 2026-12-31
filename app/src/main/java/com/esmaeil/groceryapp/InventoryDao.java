@@ -143,6 +143,11 @@ public interface InventoryDao {
 
     /** Posted source documents only; the original invoice remains the source of a return. */
     @Query("SELECT i.invoiceId AS invoiceId, "
+            + "CASE WHEN i.type IN ('SALE_CASH','SALE_CREDIT') THEN 'SALE' "
+            + "WHEN i.type = 'PURCHASE' THEN 'PURCHASE' "
+            + "WHEN i.type = 'SALE_RETURN' THEN 'SALE_RETURN' "
+            + "WHEN i.type = 'PURCHASE_RETURN' THEN 'PURCHASE_RETURN' "
+            + "ELSE i.type END AS sourceType, "
             + "CASE WHEN i.type = 'SALE_CASH' THEN 'بيع نقدي' "
             + "WHEN i.type = 'SALE_CREDIT' THEN 'بيع آجل' "
             + "WHEN i.type = 'SALE_RETURN' THEN CASE WHEN original.type = 'SALE_CASH' THEN 'مرتجع بيع نقدي' WHEN original.type = 'SALE_CREDIT' THEN 'مرتجع بيع آجل' ELSE 'مرتجع بيع' END "
