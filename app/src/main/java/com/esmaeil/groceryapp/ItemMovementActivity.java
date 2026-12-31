@@ -65,6 +65,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
         final String requested = query == null ? "" : query.trim();
         databaseExecutor.execute(() -> {
             try {
+                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 List<InventoryItem> items = database.inventoryDao().searchItems(requested);
                 List<String> unitNames = new ArrayList<>();
                 for (InventoryItem item : items) {
@@ -108,6 +109,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
     private void loadItemDetails(InventoryItem item) {
         databaseExecutor.execute(() -> {
             try {
+                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 InventoryItem current = database.inventoryDao().getItem(item.itemId);
                 if (current == null) throw new IllegalStateException("الصنف لم يعد موجوداً");
                 ItemMovementSummary summary = database.inventoryDao()
