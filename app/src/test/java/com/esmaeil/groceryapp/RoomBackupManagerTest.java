@@ -1,6 +1,8 @@
 package com.esmaeil.groceryapp;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertThrows;
 
 import android.content.Context;
@@ -13,6 +15,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -54,6 +57,41 @@ public class RoomBackupManagerTest {
             new File(restored.preservedDatabase.getPath() + "-shm").delete();
         }
         return null;
+        });
+    }
+
+    @Test
+    public void closingUnusedRestoreCandidateDeletesTemporaryDatabaseAndSidecars()
+            throws Exception {
+        runOnWorker(() -> {
+            Context context = RuntimeEnvironment.getApplication();
+            context.deleteDatabase(DATABASE);
+            AppDatabase source = AppDatabase.open(context, DATABASE);
+            source.getOpenHelper().getWritableDatabase();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            RoomBackupManager.createEncryptedBackup(
+                    context, source, output, PASSWORD.clone());
+            source.close();
+
+            RoomBackupManager.RestoreCandidate candidate =
+                    RoomBackupManager.inspectEncryptedBackup(context,
+                            new ByteArrayInputStream(output.toByteArray()), PASSWORD.clone());
+            Field fileField = RoomBackupManager.RestoreCandidate.class
+                    .getDeclaredField("databaseFile");
+            fileField.setAccessible(true);
+            File temporaryDatabase = (File) fileField.get(candidate);
+            File wal = new File(temporaryDatabase.getPath() + "-wal");
+            File shm = new File(temporaryDatabase.getPath() + "-shm");
+            assertTrue(temporaryDatabase.isFile());
+            assertTrue(wal.createNewFile());
+            assertTrue(shm.createNewFile());
+
+            candidate.close();
+            assertFalse(temporaryDatabase.exists());
+            assertFalse(wal.exists());
+            assertFalse(shm.exists());
+            context.deleteDatabase(DATABASE);
+            return null;
         });
     }
 
