@@ -149,7 +149,7 @@ public class ItemMovementReportTest {
     private void addMovement(String itemId, String type, long quantityScaled)
             throws Exception {
         StockMovement movement = new StockMovement();
-        movement.movementId = type + "-" + itemId;
+        movement.movementId = type + "-" + itemId + "-" + java.util.UUID.randomUUID();
         movement.itemId = itemId;
         movement.referenceId = movement.movementId;
         movement.movementType = type;
