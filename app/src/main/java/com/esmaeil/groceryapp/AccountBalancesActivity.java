@@ -49,12 +49,14 @@ public final class AccountBalancesActivity extends AppCompatActivity {
     private void buildScreen() {
         ScrollView vertical = new ScrollView(this);
         vertical.setFillViewport(true);
+        vertical.setBackgroundColor(getColor(R.color.ui_background));
         vertical.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         int pad = dp(16);
         content.setPadding(pad, pad, pad, pad);
+        content.setBackgroundColor(getColor(R.color.ui_background));
 
         TextView title = new TextView(this);
         title.setText("دفتر الأستاذ — أرصدة جميع الحسابات");
@@ -150,7 +152,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         addCell(line, Long.toString(row.totalCredit), 1.2f);
         long net = row.netDebit();
         addCell(line, FinancialMath.absoluteForDisplay(net) + (net > 0 ? " مدين" : net < 0 ? " دائن" : " متزن"), 1.4f);
-        line.setBackgroundColor(0xfff5f8f6);
+        line.setBackgroundColor(getColor(R.color.ui_outline));
         line.setOnClickListener(view -> showLedger(row));
         table.addView(line);
     }
@@ -168,7 +170,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(5), dp(10), dp(5), dp(10));
-        row.setBackgroundColor(header ? 0xffdcebe4 : 0xfff5f8f6);
+        row.setBackgroundColor(getColor(header ? R.color.ui_surface_variant : R.color.ui_surface));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.bottomMargin = dp(1);
@@ -180,7 +182,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView cell = new TextView(this);
         cell.setText(value);
         cell.setTextSize(13);
-        cell.setTextColor(0xff20332c);
+        cell.setTextColor(getColor(R.color.ui_text_primary));
         cell.setGravity(Gravity.CENTER);
         cell.setPadding(dp(3), dp(3), dp(3), dp(3));
         row.addView(cell, new LinearLayout.LayoutParams(0,
