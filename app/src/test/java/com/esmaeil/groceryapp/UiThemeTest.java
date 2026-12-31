@@ -1,11 +1,11 @@
 package com.esmaeil.groceryapp;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
-import android.content.Context;
-import android.content.res.XmlResourceParser;
+import android.view.LayoutInflater;
+import android.view.View;
 
 import androidx.test.core.app.ApplicationProvider;
 
@@ -18,16 +18,20 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 35)
 public class UiThemeTest {
     @Test
-    public void coreScreensDeclareRightToLeftLayouts() throws Exception {
-        Context context = ApplicationProvider.getApplicationContext();
-        assertRootLayoutDirection(context, R.layout.activity_login);
-        assertRootLayoutDirection(context, R.layout.activity_main);
-        assertRootLayoutDirection(context, R.layout.activity_accounting_operations);
+    public void coreScreensDeclareRightToLeftLayouts() {
+        android.content.Context context = ApplicationProvider.getApplicationContext();
+        View login = LayoutInflater.from(context).inflate(R.layout.activity_login, null, false);
+        View main = LayoutInflater.from(context).inflate(R.layout.activity_main, null, false);
+        View operations = LayoutInflater.from(context)
+                .inflate(R.layout.activity_accounting_operations, null, false);
+        assertRtl(login);
+        assertRtl(main);
+        assertRtl(operations);
     }
 
     @Test
     public void semanticPaletteProvidesReadableSurfaceAndTextColors() {
-        Context context = ApplicationProvider.getApplicationContext();
+        android.content.Context context = ApplicationProvider.getApplicationContext();
         int surface = context.getColor(R.color.ui_surface);
         int background = context.getColor(R.color.ui_background);
         int primaryText = context.getColor(R.color.ui_text_primary);
@@ -38,19 +42,8 @@ public class UiThemeTest {
         assertNotNull(context.getDrawable(R.drawable.bg_ui_card));
     }
 
-    private static void assertRootLayoutDirection(Context context, int layoutId)
-            throws Exception {
-        XmlResourceParser parser = context.getResources().getLayout(layoutId);
-        try {
-            int event;
-            do {
-                event = parser.next();
-            } while (event != XmlResourceParser.START_TAG
-                    && event != XmlResourceParser.END_DOCUMENT);
-            assertEquals("rtl", parser.getAttributeValue(
-                    "http://schemas.android.com/apk/res/android", "layoutDirection"));
-        } finally {
-            parser.close();
-        }
+    private static void assertRtl(View view) {
+        assertTrue("Expected RTL layout direction",
+                view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
     }
 }

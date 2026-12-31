@@ -20,7 +20,6 @@
             android:textStyle="bold"
             android:background="@color/ui_success_bg"
             android:padding="12dp"
-                android:background="@drawable/bg_ui_card"
             android:layout_marginBottom="12dp" />
         <TextView
             android:layout_width="match_parent"
@@ -64,7 +63,6 @@
                 android:textStyle="bold"
                 android:textColor="@color/ui_primary_dark"
                 android:padding="14dp"
-                android:background="@drawable/bg_ui_card"
                 android:background="@color/ui_surface"
                 android:gravity="center"
                 android:layout_marginEnd="6dp" />
@@ -78,7 +76,6 @@
                 android:textStyle="bold"
                 android:textColor="@color/ui_primary_dark"
                 android:padding="14dp"
-                android:background="@drawable/bg_ui_card"
                 android:background="@color/ui_surface"
                 android:gravity="center"
                 android:layout_marginStart="6dp" />
@@ -92,7 +89,6 @@
             android:textStyle="bold"
             android:background="@color/ui_warning_bg"
             android:padding="12dp"
-                android:background="@drawable/bg_ui_card"
             android:layout_marginBottom="12dp" />
         <TextView
             android:layout_width="match_parent"
@@ -139,7 +135,6 @@
             android:text="لم تُضف أصناف إلى الفاتورة"
             android:textColor="@color/ui_text_primary"
             android:padding="14dp"
-                android:background="@drawable/bg_ui_card"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
             android:background="@color/ui_surface" />
