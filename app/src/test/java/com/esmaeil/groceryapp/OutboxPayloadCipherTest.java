@@ -6,9 +6,14 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.security.GeneralSecurityException;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
 public class OutboxPayloadCipherTest {
     private static final String PAYLOAD = "{\"event\":\"SALE_POSTED\",\"total\":125}";
     private static final String TENANT = "tenant-test";
@@ -32,17 +37,20 @@ public class OutboxPayloadCipherTest {
     public void repeatedEncryptionUsesDifferentIvAndPreservesPlaintextHash() throws Exception {
         OutboxPayloadCipher cipher = new OutboxPayloadCipher(
                 new InMemoryOutboxEncryptionKeyProvider());
+        String plaintextHashBeforeEncryption = OutboxService.hashPayload(PAYLOAD);
         String first = cipher.encrypt(PAYLOAD, TENANT, INSTALLATION,
                 AGGREGATE, IDEMPOTENCY, SEQUENCE);
         String second = cipher.encrypt(PAYLOAD, TENANT, INSTALLATION,
                 AGGREGATE, IDEMPOTENCY, SEQUENCE);
         assertNotEquals(first, second);
-        String plaintextHashBeforeEncryption = OutboxService.hashPayload(PAYLOAD);
-        assertEquals(plaintextHashBeforeEncryption, OutboxService.hashPayload(PAYLOAD));
-        assertEquals(PAYLOAD, cipher.decrypt(first, TENANT, INSTALLATION,
-                AGGREGATE, IDEMPOTENCY, SEQUENCE));
-        assertEquals(PAYLOAD, cipher.decrypt(second, TENANT, INSTALLATION,
-                AGGREGATE, IDEMPOTENCY, SEQUENCE));
+        String firstPlaintext = cipher.decrypt(first, TENANT, INSTALLATION,
+                AGGREGATE, IDEMPOTENCY, SEQUENCE);
+        String secondPlaintext = cipher.decrypt(second, TENANT, INSTALLATION,
+                AGGREGATE, IDEMPOTENCY, SEQUENCE);
+        assertEquals(PAYLOAD, firstPlaintext);
+        assertEquals(PAYLOAD, secondPlaintext);
+        assertEquals(plaintextHashBeforeEncryption, OutboxService.hashPayload(firstPlaintext));
+        assertEquals(plaintextHashBeforeEncryption, OutboxService.hashPayload(secondPlaintext));
     }
 
     @Test
@@ -87,11 +95,4 @@ public class OutboxPayloadCipherTest {
         }
     }
 
-    private static String sha256(String value) throws Exception {
-        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        StringBuilder result = new StringBuilder();
-        for (byte item : digest) result.append(String.format("%02x", item & 0xff));
-        return result.toString();
-    }
 }
