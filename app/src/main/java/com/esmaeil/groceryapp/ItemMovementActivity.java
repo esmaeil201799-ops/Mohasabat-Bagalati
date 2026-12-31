@@ -1,5 +1,6 @@
 package com.esmaeil.groceryapp;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -200,6 +201,12 @@ public final class ItemMovementActivity extends AppCompatActivity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(7);
+            entry.setOnClickListener(v -> {
+                Intent source = new Intent(this, SourceDocumentActivity.class);
+                source.putExtra("sourceType", row.sourceType);
+                source.putExtra("sourceId", row.invoiceId);
+                startActivity(source);
+            });
             container.addView(entry, lp);
         }
         if (shown == 0) {
