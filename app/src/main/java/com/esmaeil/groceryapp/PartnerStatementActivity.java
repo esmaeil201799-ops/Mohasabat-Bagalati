@@ -98,7 +98,8 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         statementText.setTextSize(16);
         statementText.setText("جارٍ تحميل الحسابات...");
         statementText.setTextColor(getColor(R.color.ui_text_primary));
-        statementText.setPadding(0, padding, 0, padding);
+        statementText.setPadding(padding, padding, padding, padding);
+        statementText.setBackgroundResource(R.drawable.bg_ui_card);
         content.addView(statementText);
 
         scroll.addView(content);
