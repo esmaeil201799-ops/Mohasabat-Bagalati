@@ -1,0 +1,107 @@
+package com.esmaeil.groceryapp;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+
+import android.content.Context;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.util.Arrays;
+
+@RunWith(RobolectricTestRunner.class)
+public class RoomBackupManagerTest {
+    private static final String DATABASE = "backup-hardening-test.db";
+    private static final char[] PASSWORD = "Correct-Horse-Battery-2026".toCharArray();
+
+    @Test
+    public void encryptedBackupCanBeInspectedAndRestoredAtomically() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(DATABASE);
+        AppDatabase source = AppDatabase.open(context, DATABASE);
+        source.getOpenHelper().getWritableDatabase();
+        source.erpDao().putSetting("backup.test", "before");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        RoomBackupManager.createEncryptedBackup(context, source, output, PASSWORD.clone());
+
+        AppDatabase active = AppDatabase.open(context, DATABASE);
+        active.getOpenHelper().getWritableDatabase();
+        active.erpDao().putSetting("backup.test", "after");
+        RoomBackupManager.RestoreCandidate candidate =
+                RoomBackupManager.inspectEncryptedBackup(context,
+                        new ByteArrayInputStream(output.toByteArray()), PASSWORD.clone());
+        RoomBackupManager.RestoreResult restored =
+                RoomBackupManager.restore(context, active, candidate);
+        try {
+            assertEquals("before", restored.database.erpDao().getSetting("backup.test"));
+            assertEquals(14, candidate.databaseVersion);
+            assertEquals(true, restored.preservedDatabase.isFile());
+        } finally {
+            restored.database.close();
+            candidate.close();
+            context.deleteDatabase(DATABASE);
+            restored.preservedDatabase.delete();
+            new File(restored.preservedDatabase.getPath() + "-wal").delete();
+            new File(restored.preservedDatabase.getPath() + "-shm").delete();
+        }
+    }
+
+    @Test
+    public void tamperedCiphertextIsRejectedAndCurrentDatabaseRemainsUnchanged()
+            throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        context.deleteDatabase(DATABASE);
+        AppDatabase database = AppDatabase.open(context, DATABASE);
+        database.getOpenHelper().getWritableDatabase();
+        database.erpDao().putSetting("backup.test", "live");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        RoomBackupManager.createEncryptedBackup(context, database, output, PASSWORD.clone());
+
+        byte[] tampered = output.toByteArray();
+        tampered[tampered.length - 1] ^= 0x40;
+        AppDatabase stillActive = AppDatabase.open(context, DATABASE);
+        stillActive.getOpenHelper().getWritableDatabase();
+        stillActive.erpDao().putSetting("backup.test", "must-survive");
+        assertThrows(IOException.class, () -> RoomBackupManager.inspectEncryptedBackup(
+                context, new ByteArrayInputStream(tampered), PASSWORD.clone()));
+        assertEquals("must-survive", stillActive.erpDao().getSetting("backup.test"));
+        stillActive.close();
+        context.deleteDatabase(DATABASE);
+    }
+
+    @Test
+    public void rejectsManifestWithWrongApplicationOrRoomIdentity() throws Exception {
+        JSONObject wrongApp = validManifest();
+        wrongApp.put("applicationId", "attacker.other.app");
+        assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongApp));
+
+        JSONObject wrongIdentity = validManifest();
+        wrongIdentity.put("databaseIdentityHash", "00000000000000000000000000000000");
+        assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongIdentity));
+    }
+
+    private static JSONObject validManifest() throws Exception {
+        JSONObject manifest = new JSONObject();
+        manifest.put("formatVersion", 1);
+        manifest.put("applicationId", BuildConfig.APPLICATION_ID);
+        manifest.put("databaseVersion", 14);
+        manifest.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+        manifest.put("createdAt", 1L);
+        manifest.put("createdAtUtc", "2026-12-31T00:00:00Z");
+        manifest.put("appVersion", "2.1.0");
+        manifest.put("journalDebitTotal", 0L);
+        manifest.put("journalCreditTotal", 0L);
+        JSONObject counts = new JSONObject();
+        for (String table : Arrays.asList("accounts", "journal_entries", "journal_lines", "inventory_items", "units", "stock_movements", "unit_conversions", "business_partners", "invoices", "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses", "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts", "legacy_archive", "item_barcodes", "return_reversals", "outbox_events")) {
+            counts.put(table, 0L);
+        }
+        manifest.put("tableCounts", counts);
+        return manifest;
+    }
+}

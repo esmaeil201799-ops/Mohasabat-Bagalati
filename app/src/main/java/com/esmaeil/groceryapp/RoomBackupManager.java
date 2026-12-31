@@ -61,7 +61,7 @@ public final class RoomBackupManager {
             "stock_movements", "unit_conversions", "business_partners", "invoices",
             "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses",
             "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts",
-            "legacy_archive");
+            "legacy_archive", "item_barcodes", "return_reversals", "outbox_events");
 
     private RoomBackupManager() {}
 
@@ -96,7 +96,10 @@ public final class RoomBackupManager {
             metadata.put("createdAt", System.currentTimeMillis());
             metadata.put("createdAtUtc", utcTimestamp(System.currentTimeMillis()));
             metadata.put("appVersion", BuildConfig.VERSION_NAME);
+            metadata.put("formatVersion", BackupManifestValidator.FORMAT_VERSION);
+            metadata.put("applicationId", BuildConfig.APPLICATION_ID);
             metadata.put("databaseVersion", AppDatabase.SCHEMA_VERSION);
+            metadata.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
             metadata.put("databaseSha256", databaseHash);
             metadata.put("journalDebitTotal", debitTotal);
             metadata.put("journalCreditTotal", creditTotal);
@@ -180,20 +183,35 @@ public final class RoomBackupManager {
                 if (zip.size() != 2) {
                     throw new IOException("الأرشيف يحتوي مدخلات غير متوقعة");
                 }
+                java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
+                java.util.HashSet<String> entryNames = new java.util.HashSet<>();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if (!entryNames.add(entry.getName()) || entry.isDirectory()
+                            || !(DATABASE_ENTRY.equals(entry.getName())
+                            || METADATA_ENTRY.equals(entry.getName()))) {
+                        throw new IOException("الأرشيف يحتوي مدخلات مكررة أو غير مسموحة");
+                    }
+                }
                 ZipEntry databaseEntry = zip.getEntry(DATABASE_ENTRY);
                 ZipEntry metadataEntry = zip.getEntry(METADATA_ENTRY);
                 if (databaseEntry == null || metadataEntry == null
-                        || databaseEntry.isDirectory() || metadataEntry.isDirectory()
                         || databaseEntry.getSize() <= 0
-                        || databaseEntry.getSize() > MAX_ARCHIVE_BYTES) {
+                        || databaseEntry.getSize() > MAX_ARCHIVE_BYTES
+                        || metadataEntry.getSize() <= 0
+                        || metadataEntry.getSize() > MAX_METADATA_BYTES) {
                     throw new IOException("محتويات الأرشيف غير مكتملة أو غير صالحة");
                 }
                 metadata = readMetadata(zip.getInputStream(metadataEntry));
                 String tempName = "restore-" + UUID.randomUUID() + ".db";
                 databaseFile = context.getDatabasePath(tempName);
+                long copiedDatabaseBytes;
                 try (InputStream dbInput = zip.getInputStream(databaseEntry);
                      FileOutputStream dbOutput = new FileOutputStream(databaseFile)) {
-                    copy(dbInput, dbOutput, MAX_ARCHIVE_BYTES);
+                    copiedDatabaseBytes = copy(dbInput, dbOutput, MAX_ARCHIVE_BYTES);
+                }
+                if (copiedDatabaseBytes != databaseEntry.getSize()) {
+                    throw new IOException("حجم قاعدة البيانات داخل الأرشيف غير مطابق");
                 }
                 if (!sha256(databaseFile).equals(metadata.getString("databaseSha256"))) {
                     throw new IOException("فشل التحقق من SHA-256 لقاعدة البيانات");
@@ -222,8 +240,13 @@ public final class RoomBackupManager {
         if (candidate == null || !candidate.databaseFile.isFile()) {
             throw new IOException("ملف النسخة المؤقت غير موجود");
         }
-        checkpointAndClose(currentDatabase);
         String databaseName = currentDatabase.getOpenHelper().getDatabaseName();
+        File databaseDirectory = context.getDatabasePath(databaseName).getCanonicalFile().getParentFile();
+        if (!databaseDirectory.equals(candidate.databaseFile.getCanonicalFile().getParentFile())
+                || !candidate.databaseName.equals(candidate.databaseFile.getName())) {
+            throw new IOException("ملف الاستعادة لا ينتمي إلى مجلد قاعدة التطبيق المؤقت");
+        }
+        checkpointAndClose(currentDatabase);
         File currentFile = context.getDatabasePath(databaseName);
         File preservedFile = new File(currentFile.getPath()
                 + ".before-restore-" + UUID.randomUUID());
@@ -281,14 +304,15 @@ public final class RoomBackupManager {
                                                        File file, JSONObject metadata)
             throws IOException {
         try {
+            BackupManifestValidator.validate(metadata);
             if (metadata.getInt("databaseVersion") != AppDatabase.SCHEMA_VERSION) {
-                deleteDatabaseFiles(file);
                 throw new IOException("إصدار قاعدة النسخة لا يطابق الإصدار المدعوم؛ "
                         + "لم تُغيّر قاعدة التطبيق");
             }
-        } catch (JSONException exception) {
+        } catch (JSONException | IllegalArgumentException exception) {
             deleteDatabaseFiles(file);
-            throw new IOException("إصدار قاعدة البيانات غير موجود في بيان النسخة", exception);
+            throw new IOException("بيان النسخة ناقص أو غير متوافق؛ لم تُغيّر قاعدة التطبيق",
+                    exception);
         }
         AppDatabase candidateDatabase = AppDatabase.open(context, databaseName);
         try {
@@ -311,6 +335,15 @@ public final class RoomBackupManager {
     private static void validateLiveDatabase(AppDatabase database, JSONObject metadata)
             throws IOException, JSONException {
         SupportSQLiteDatabase sqlite = database.getOpenHelper().getWritableDatabase();
+        Cursor identity = sqlite.query("SELECT identity_hash FROM room_master_table WHERE id = 42");
+        try {
+            if (!identity.moveToFirst()
+                    || !BackupManifestValidator.ROOM_V14_IDENTITY_HASH.equals(identity.getString(0))) {
+                throw new IOException("هوية مخطط Room لا تطابق الإصدار 14 المعتمد");
+            }
+        } finally {
+            identity.close();
+        }
         Cursor integrity = sqlite.query("PRAGMA integrity_check");
         try {
             if (!integrity.moveToFirst() || !"ok".equalsIgnoreCase(integrity.getString(0))) {
@@ -516,7 +549,7 @@ public final class RoomBackupManager {
         }
     }
 
-    private static void copy(InputStream input, OutputStream output, long maxBytes)
+    private static long copy(InputStream input, OutputStream output, long maxBytes)
             throws IOException {
         byte[] buffer = new byte[16 * 1024];
         long total = 0;
@@ -528,6 +561,7 @@ public final class RoomBackupManager {
             }
             output.write(buffer, 0, read);
         }
+        return total;
     }
 
     private static void decryptToFile(InputStream input, OutputStream output, Cipher cipher)
@@ -635,6 +669,7 @@ public final class RoomBackupManager {
         public final String appVersion;
         public final Map<String, Long> tableCounts;
         private final File databaseFile;
+        private final String databaseName;
         private final JSONObject metadata;
         private boolean consumed;
 
@@ -644,6 +679,7 @@ public final class RoomBackupManager {
             this.databaseVersion = metadata.getInt("databaseVersion");
             this.appVersion = metadata.getString("appVersion");
             this.databaseFile = databaseFile;
+            this.databaseName = databaseName;
             this.metadata = metadata;
             JSONObject counts = metadata.getJSONObject("tableCounts");
             LinkedHashMap<String, Long> values = new LinkedHashMap<>();
