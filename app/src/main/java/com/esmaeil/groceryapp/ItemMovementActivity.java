@@ -198,9 +198,9 @@ public final class ItemMovementActivity extends AppCompatActivity {
 
     private boolean matches(ItemMovementRow row, int filter) {
         if (filter == 0) return true;
-        if (filter == 1) return "SALE_CASH".equals(row.movementLabel);
-        if (filter == 2) return "SALE_CREDIT".equals(row.movementLabel);
-        if (filter == 3) return "PURCHASE".equals(row.movementLabel);
+        if (filter == 1) return "بيع نقدي".equals(row.movementLabel);
+        if (filter == 2) return "بيع آجل".equals(row.movementLabel);
+        if (filter == 3) return "شراء".equals(row.movementLabel);
         return row.movementLabel != null && row.movementLabel.contains("مرتجع");
     }
 
