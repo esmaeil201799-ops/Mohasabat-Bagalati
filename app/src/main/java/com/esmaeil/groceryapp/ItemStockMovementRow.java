@@ -4,6 +4,7 @@ package com.esmaeil.groceryapp;
 public final class ItemStockMovementRow {
     public String referenceId;
     public String movementType;
+    public String sourceType;
     public long quantityChangeScaled;
     public long quantityChange;
     public String date;
