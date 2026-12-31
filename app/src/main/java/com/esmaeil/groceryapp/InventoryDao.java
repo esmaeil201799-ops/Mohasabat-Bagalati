@@ -128,6 +128,47 @@ public interface InventoryDao {
             + "ORDER BY quantityScaled, itemName COLLATE NOCASE")
     List<InventoryItem> getLowStockItems();
 
+
+    /** Lifetime item totals are derived only from the append-only stock movement ledger. */
+    @Query("SELECT "
+            + "COALESCE(SUM(CASE WHEN movementType = 'OPENING_STOCK' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS openingQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'PURCHASE' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS purchasedQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'SALE' AND quantityChangeScaled < 0 THEN -quantityChangeScaled ELSE 0 END), 0) AS soldQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'SALE_RETURN' AND quantityChangeScaled > 0 THEN quantityChangeScaled ELSE 0 END), 0) AS returnedQuantityScaled, "
+            + "COALESCE(SUM(CASE WHEN movementType = 'STOCK_ADJUSTMENT' THEN quantityChangeScaled ELSE 0 END), 0) AS adjustmentQuantityScaled, "
+            + "COALESCE(SUM(quantityChangeScaled), 0) AS netMovementScaled "
+            + "FROM stock_movements WHERE itemId = :itemId")
+    ItemMovementSummary getItemMovementSummary(String itemId);
+
+    /** Posted source documents only; the original invoice remains the source of a return. */
+    @Query("SELECT i.invoiceId AS invoiceId, "
+            + "CASE WHEN i.type = 'SALE_CASH' THEN 'بيع نقدي' "
+            + "WHEN i.type = 'SALE_CREDIT' THEN 'بيع آجل' "
+            + "WHEN i.type = 'SALE_RETURN' THEN 'مرتجع بيع' "
+            + "WHEN i.type = 'PURCHASE' THEN 'شراء' "
+            + "WHEN i.type = 'PURCHASE_RETURN' THEN 'مرتجع شراء' "
+            + "WHEN i.type = 'SALE_RETURN_REVERSAL' THEN 'عكس مرتجع بيع' "
+            + "WHEN i.type = 'PURCHASE_RETURN_REVERSAL' THEN 'عكس مرتجع شراء' "
+            + "ELSE i.type END AS movementLabel, "
+            + "CASE WHEN i.type = 'SALE_CASH' THEN 'عميل نقدي' "
+            + "WHEN i.type = 'SALE_CREDIT' THEN COALESCE(p.name, 'عميل آجل غير محدد') "
+            + "WHEN i.type = 'SALE_RETURN' THEN COALESCE(p.name, 'مرتجع عميل') "
+            + "WHEN i.type = 'PURCHASE' THEN COALESCE(p.name, 'مورد غير محدد') "
+            + "WHEN i.type = 'PURCHASE_RETURN' THEN COALESCE(p.name, 'مرتجع مورد') "
+            + "ELSE COALESCE(p.name, '—') END AS counterpartyName, "
+            + "i.issuedAt AS issuedAt, "
+            + "CASE WHEN l.baseQuantityScaled > 0 THEN l.baseQuantityScaled "
+            + "ELSE l.quantity * 1000000 END AS quantityScaled, "
+            + "COALESCE(l.selectedUnitName, '') AS unitName, "
+            + "l.unitPrice AS unitPrice, l.lineTotal AS lineTotal, "
+            + "i.currencyCode AS currencyCode "
+            + "FROM invoice_lines l INNER JOIN invoices i ON i.invoiceId = l.invoiceId "
+            + "LEFT JOIN business_partners p ON p.partnerId = i.partnerId "
+            + "WHERE l.itemId = :itemId AND i.status = 'POSTED' "
+            + "AND i.type IN ('SALE_CASH','SALE_CREDIT','SALE_RETURN','PURCHASE','PURCHASE_RETURN','SALE_RETURN_REVERSAL','PURCHASE_RETURN_REVERSAL') "
+            + "ORDER BY i.issuedAt DESC, i.invoiceId DESC")
+    List<ItemMovementRow> getItemMovementRows(String itemId);
+
     @Query("SELECT COUNT(*) FROM inventory_items WHERE isActive = 1")
     int countActiveItems();
 }
