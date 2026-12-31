@@ -65,7 +65,7 @@ public final class OutboxSyncWorker extends Worker {
                 } else if ((response.httpStatus >= 200 && response.httpStatus < 300)
                         || response.httpStatus == 409) {
                     database.outboxDao().markFailed(event.eventId, "IDEMPOTENCY_PAYLOAD_CONFLICT");
-                } else if (response.httpStatus >= 500 || response.httpStatus == 429) {
+                } else if (OutboxHttpStatusPolicy.isRetryable(response.httpStatus)) {
                     scheduleRetry(event, "HTTP_" + response.httpStatus);
                     retryNeeded = true;
                 } else {
