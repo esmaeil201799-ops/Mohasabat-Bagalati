@@ -168,13 +168,13 @@ public final class ItemMovementActivity extends AppCompatActivity {
         totals.setBackgroundResource(R.drawable.bg_ui_card);
         totals.setPadding(dp(14), dp(10), dp(14), dp(10));
         totals.addView(text("ملخص الحركة الإجمالية", 17, R.color.ui_primary_dark, true));
-        totals.addView(summaryLine("رصيد افتتاحي", summary.openingQuantityScaled));
-        totals.addView(summaryLine("مشتريات واردة", summary.purchasedQuantityScaled));
+        totals.addView(summaryLine("رصيد افتتاحي", summary.openingQuantityScaled, unitName));
+        totals.addView(summaryLine("مشتريات واردة", summary.purchasedQuantityScaled, unitName));
         totals.addView(summaryLine("مبيعات", -summary.soldQuantityScaled));
-        totals.addView(summaryLine("إجمالي مرتجعات البيع المسجلة", summary.returnedQuantityScaled));
-        totals.addView(summaryLine("مرتجعات شراء", summary.purchaseReturnedQuantityScaled));
-        totals.addView(summaryLine("صافي تسويات الجرد", summary.adjustmentQuantityScaled));
-        totals.addView(summaryLine("صافي حركة سجل المخزون", summary.netMovementScaled));
+        totals.addView(summaryLine("إجمالي مرتجعات البيع المسجلة", summary.returnedQuantityScaled, unitName));
+        totals.addView(summaryLine("مرتجعات شراء", summary.purchaseReturnedQuantityScaled, unitName));
+        totals.addView(summaryLine("صافي تسويات الجرد", summary.adjustmentQuantityScaled, unitName));
+        totals.addView(summaryLine("صافي حركة سجل المخزون", summary.netMovementScaled, unitName));
         LinearLayout.LayoutParams totalLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         totalLp.topMargin = dp(10);
@@ -251,8 +251,9 @@ public final class ItemMovementActivity extends AppCompatActivity {
                 || "عكس مرتجع".equals(row.movementLabel);
     }
 
-    private TextView summaryLine(String label, long scaled) {
-        return text(label + ": " + quantity(scaled), 14, R.color.ui_text_primary, false);
+    private TextView summaryLine(String label, long scaled, String unitName) {
+        return text(label + ": " + quantity(scaled) + " " + (unitName == null ? "" : unitName),
+                14, R.color.ui_text_primary, false);
     }
 
     private LinearLayout card(TextView title) {
