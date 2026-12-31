@@ -179,11 +179,12 @@ public interface InventoryDao {
     /** Opening balances and physical-count adjustments have no invoice line but remain auditable. */
     @Query("SELECT m.referenceId AS referenceId, m.movementType AS movementType, "
             + "m.quantityChangeScaled AS quantityChangeScaled, m.quantityChange AS quantityChange, "
+            + "COALESCE(i.type, m.movementType) AS sourceType, "
             + "m.date AS date, CAST(strftime('%s', m.date) AS INTEGER) * 1000 AS issuedAt, "
             + "m.currencyCode AS currencyCode "
             + "FROM stock_movements m LEFT JOIN invoices i ON i.invoiceId = m.referenceId "
             + "WHERE m.itemId = :itemId "
-            + "AND m.movementType IN ('OPENING_STOCK','STOCK_ADJUSTMENT') "
+            + "AND m.movementType IN ('OPENING_STOCK','STOCK_ADJUSTMENT','RETURN_REVERSAL') "
             + "ORDER BY m.date DESC, m.movementId DESC")
     List<ItemStockMovementRow> getNonInvoiceItemMovements(String itemId);
 
