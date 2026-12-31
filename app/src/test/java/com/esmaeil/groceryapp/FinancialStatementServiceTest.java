@@ -72,6 +72,69 @@ public class FinancialStatementServiceTest {
                 "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z");
     }
 
+    @Test
+    public void keepsYerAndSarStatementsSeparateAndRejectsDuplicateAccountRows() {
+        List<FinancialStatementService.CurrencyStatements> reports =
+                FinancialStatementService.build(Arrays.asList(
+                        row("cash", "ASSET", "YER", 700, 0),
+                        row("capital", "EQUITY", "YER", 0, 700),
+                        row("cash-SAR", "ASSET", "SAR", 35, 0),
+                        row("capital-SAR", "EQUITY", "SAR", 0, 35)));
+        assertEquals(2, reports.size());
+        assertEquals("YER", reports.get(0).currencyCode);
+        assertEquals("SAR", reports.get(1).currencyCode);
+        assertEquals(new BigDecimal("700"), reports.get(0).assets);
+        assertEquals(new BigDecimal("35"), reports.get(1).assets);
+
+        try {
+            FinancialStatementService.build(Arrays.asList(
+                    row("cash", "ASSET", "YER", 1, 0),
+                    row("cash", "ASSET", "YER", 2, 0)));
+            org.junit.Assert.fail("duplicate account aggregate accepted");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("مكرر"));
+        }
+    }
+
+    @Test
+    public void validatesRealUtcDatesAndUsesHalfOpenFractionalBoundaries() {
+        PostedAccountLineRow atStart = line("cash", "Cash", "ASSET", "YER", 10, 0);
+        atStart.date = "2026-12-01T00:00:00Z";
+        PostedAccountLineRow atEnd = line("cash", "Cash", "ASSET", "YER", 20, 0);
+        atEnd.date = "2027-01-01T00:00:00.000Z";
+        List<FinancialStatementService.CurrencyStatements> reports =
+                FinancialStatementService.buildForPeriod(Arrays.asList(atStart),
+                        "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00Z");
+        assertEquals(new BigDecimal("10"), reports.get(0).assets);
+        try {
+            FinancialStatementService.buildForPeriod(Arrays.asList(atEnd),
+                    "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z");
+            org.junit.Assert.fail("exclusive end boundary included");
+        } catch (IllegalArgumentException expected) {
+            // Half-open period excludes the exact end.
+        }
+        try {
+            FinancialStatementService.buildForPeriod(Arrays.asList(atStart),
+                    "2026-02-30T00:00:00Z", "2027-01-01T00:00:00Z");
+            org.junit.Assert.fail("invalid calendar date accepted");
+        } catch (IllegalArgumentException expected) {
+            // Strict UTC calendar validation.
+        }
+    }
+
+    @Test
+    public void rejectsOverflowWhenAggregatingPostedLines() {
+        PostedAccountLineRow first = line("cash", "Cash", "ASSET", "YER", Long.MAX_VALUE, 0);
+        PostedAccountLineRow second = line("cash", "Cash", "ASSET", "YER", 1, 0);
+        try {
+            FinancialStatementService.buildForPeriod(Arrays.asList(first, second),
+                    "2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z");
+            org.junit.Assert.fail("overflow wrapped during report aggregation");
+        } catch (ArithmeticException expected) {
+            // Exact financial aggregation must not wrap.
+        }
+    }
+
     private static PostedAccountLineRow line(String accountId, String accountName,
                                              String type, String currency,
                                              long debit, long credit) {
