@@ -239,8 +239,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
         if (filter == 2) return "بيع آجل".equals(row.movementLabel);
         if (filter == 3) return "شراء".equals(row.movementLabel);
         if (filter == 4) return row.movementLabel != null && row.movementLabel.contains("مرتجع");
-        return "رصيد افتتاحي".equals(row.movementLabel) || "تسوية جرد".equals(row.movementLabel)
-                || "عكس مرتجع".equals(row.movementLabel);
+        return "رصيد افتتاحي".equals(row.movementLabel) || "تسوية جرد".equals(row.movementLabel);
     }
 
     private TextView summaryLine(String label, long scaled, String unitName) {
