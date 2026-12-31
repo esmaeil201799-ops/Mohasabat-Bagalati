@@ -7,5 +7,6 @@ public final class ItemStockMovementRow {
     public long quantityChangeScaled;
     public long quantityChange;
     public String date;
+    public long issuedAt;
     public String currencyCode;
 }
