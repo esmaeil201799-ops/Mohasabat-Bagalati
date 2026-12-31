@@ -167,7 +167,7 @@ public interface InventoryDao {
             + "ELSE l.quantity * 1000000 END AS quantityScaled, "
             + "COALESCE(l.selectedUnitName, '') AS unitName, "
             + "l.unitPrice AS unitPrice, l.lineTotal AS lineTotal, "
-            + "i.currencyCode AS currencyCode "
+            + "i.currencyCode AS currencyCode, NULL AS recordedAt "
             + "FROM invoice_lines l INNER JOIN invoices i ON i.invoiceId = l.invoiceId "
             + "LEFT JOIN business_partners p ON p.partnerId = i.partnerId "
             + "LEFT JOIN invoices original ON original.invoiceId = i.originalInvoiceId "
