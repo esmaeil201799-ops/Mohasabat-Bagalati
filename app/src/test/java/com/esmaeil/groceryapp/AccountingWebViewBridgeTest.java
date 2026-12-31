@@ -18,6 +18,19 @@ import static org.junit.Assert.assertFalse;
 @Config(sdk = 35)
 public class AccountingWebViewBridgeTest {
     @Test
+    public void javascriptBridgeDoesNotExposeFinancialAccountOrReportQueries() {
+        for (Method method : AccountingWebViewBridge.class.getMethods()) {
+            if (!method.isAnnotationPresent(android.webkit.JavascriptInterface.class)) continue;
+            String name = method.getName().toLowerCase(java.util.Locale.ROOT);
+            assertFalse(name.contains("accountbalance"));
+            assertFalse(name.contains("financialstatement"));
+            assertFalse(name.contains("accountledger"));
+            assertFalse(name.contains("partnerbalance"));
+            assertFalse(name.contains("journal"));
+        }
+    }
+
+    @Test
     public void arithmeticOverflowReturnsArabicFailureEnvelopeWithoutBreakingBridge() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
