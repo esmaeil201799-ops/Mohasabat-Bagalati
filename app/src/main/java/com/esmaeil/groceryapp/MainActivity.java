@@ -1175,7 +1175,8 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(item.itemName)
                 .setItems(new String[]{"تعديل البيانات", "إدارة وحدات الصنف",
                         "إدارة الباركودات", "تسجيل رصيد افتتاحي",
-                        "تسوية الجرد الفعلي", "إلغاء تنشيط"},
+                        "تسوية الجرد الفعلي", "حركة الصنف (دخول/خروج/رصيد)",
+                        "إلغاء تنشيط"},
                         (dialog, which) -> {
                             if (which == 0) {
                                 showItemEditor(item);
@@ -1187,6 +1188,8 @@ public class MainActivity extends AppCompatActivity {
                                 showOpeningStockDialog(item);
                             } else if (which == 4) {
                                 showStockAdjustmentDialog(item);
+                            } else if (which == 5) {
+                                showItemMovements(item);
                             } else {
                                 new AlertDialog.Builder(this)
                                         .setMessage("سيُخفى الصنف دون حذف سجلاته أو فواتيره.")
@@ -1216,6 +1219,81 @@ public class MainActivity extends AppCompatActivity {
                         })
                 .setNegativeButton("إغلاق", null)
                 .show();
+    }
+
+    private void showItemMovements(InventoryItem item) {
+        // Every Room read and all aggregation stay on the database executor.
+        databaseExecutor.execute(() -> {
+            try {
+                SessionManager.require(database, SessionManager.Permission.MANAGE_INVENTORY);
+                List<StockMovement> movements =
+                        database.inventoryDao().getMovementsForItem(item.itemId);
+                StockMovementSummary summary =
+                        StockMovementSummary.from(movements, item.quantityScaled);
+                String unitName = item.baseUnitId == null ? null
+                        : database.inventoryDao().getUnitName(item.baseUnitId);
+                String resolvedUnit = unitName == null || unitName.trim().isEmpty()
+                        ? "الوحدة الأساسية" : unitName;
+                StringBuilder details = new StringBuilder();
+                details.append("إجمالي الدخول: ")
+                        .append(QuantityMath.fromScaled(summary.incomingScaled)
+                                .stripTrailingZeros().toPlainString())
+                        .append(" ").append(resolvedUnit)
+                        .append("\\nإجمالي الخروج: ")
+                        .append(QuantityMath.fromScaled(summary.outgoingScaled)
+                                .stripTrailingZeros().toPlainString())
+                        .append(" ").append(resolvedUnit)
+                        .append("\\nالرصيد الحالي: ")
+                        .append(QuantityMath.fromScaled(summary.currentBalanceScaled)
+                                .stripTrailingZeros().toPlainString())
+                        .append(" ").append(resolvedUnit)
+                        .append("\\nعدد الحركات: ").append(summary.movementCount)
+                        .append("\\n\\n");
+                if (movements.isEmpty()) {
+                    details.append("لا توجد حركات مسجلة لهذا الصنف.");
+                } else {
+                    for (StockMovement movement : movements) {
+                        long delta = StockMovementSummary.effectiveDelta(movement);
+                        String direction = delta > 0 ? "دخول" : delta < 0 ? "خروج" : "بدون تغيير";
+                        details.append(movement.date == null ? "دون تاريخ" : movement.date)
+                                .append(" — ").append(stockMovementTypeLabel(movement.movementType))
+                                .append("\\n").append(direction).append(": ")
+                                .append(QuantityMath.fromScaled(Math.abs(delta))
+                                        .stripTrailingZeros().toPlainString())
+                                .append(" ").append(resolvedUnit)
+                                .append("\\nمرجع: ")
+                                .append(movement.referenceId == null ? "—" : movement.referenceId)
+                                .append("\\n\\n");
+                    }
+                }
+                String message = details.toString();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(this)
+                            .setTitle("حركة الصنف — " + item.itemName)
+                            .setMessage(message)
+                            .setPositiveButton("إغلاق", null)
+                            .show();
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        showDatabaseError("تعذر قراءة حركة الصنف", exception);
+                    }
+                });
+            }
+        });
+    }
+
+    private static String stockMovementTypeLabel(String movementType) {
+        if ("PURCHASE".equals(movementType)) return "شراء";
+        if ("SALE".equals(movementType)) return "بيع";
+        if ("SALE_RETURN".equals(movementType)) return "مرتجع بيع";
+        if ("PURCHASE_RETURN".equals(movementType)) return "مرتجع شراء";
+        if ("OPENING_STOCK".equals(movementType)) return "رصيد افتتاحي";
+        if ("STOCK_ADJUSTMENT".equals(movementType)) return "تسوية جرد";
+        if ("RETURN_REVERSAL".equals(movementType)) return "عكس مرتجع";
+        return movementType == null ? "حركة مخزون" : movementType;
     }
 
     private void showStockAdjustmentDialog(InventoryItem item) {
