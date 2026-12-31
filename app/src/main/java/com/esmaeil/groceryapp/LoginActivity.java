@@ -37,7 +37,16 @@ public class LoginActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
-        database = AppDatabase.open(getApplicationContext());
+        try { database = AppDatabase.open(getApplicationContext()); }
+        catch (RuntimeException openFailure) {
+            ((Button) findViewById(R.id.btnLogin)).setEnabled(false);
+            ((Button) findViewById(R.id.btnBiometric)).setEnabled(false);
+            findViewById(R.id.tvForgotPassword).setEnabled(false);
+            TextView status = findViewById(R.id.tvDatabaseStatus);
+            status.setVisibility(TextView.VISIBLE);
+            status.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تغيير أي بيانات. أعد تشغيل التطبيق، وإذا استمرت المشكلة فتحقق من التخزين أو سلامة النسخة الاحتياطية.");
+            return;
+        }
 
         etUsername = findViewById(R.id.etUsername);
         etPassword = findViewById(R.id.etPassword);

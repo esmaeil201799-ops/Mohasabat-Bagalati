@@ -76,7 +76,15 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        database = AppDatabase.open(getApplicationContext());
+        try { database = AppDatabase.open(getApplicationContext()); }
+        catch (RuntimeException openFailure) {
+            TextView message = new TextView(this);
+            message.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تعديل أي بيانات. أعد تشغيل التطبيق، وإذا استمرت المشكلة فتحقق من التخزين أو النسخة الاحتياطية.");
+            message.setTextColor(getColor(R.color.ui_text_primary)); message.setTextSize(16);
+            message.setPadding(24,24,24,24); message.setGravity(android.view.Gravity.CENTER);
+            message.setBackgroundResource(R.drawable.bg_ui_card); message.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            setContentView(message); return;
+        }
         if (!SessionManager.hasSession()) {
             startActivity(new Intent(this, LoginActivity.class));
             finish();

@@ -32,7 +32,13 @@ public final class PartnerStatementActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
+        try { database = AppDatabase.open(getApplicationContext()); }
+        catch (RuntimeException openFailure) {
+            TextView error = new TextView(this);
+            error.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تعديل أي بيانات.");
+            error.setTextSize(16); error.setPadding(24,24,24,24);
+            error.setTextColor(getColor(R.color.ui_text_primary)); setContentView(error); return;
+        }
         buildScreen();
         databaseExecutor.execute(() -> {
             try {
@@ -78,7 +84,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("كشف حساب العميل أو المورد");
         title.setTextSize(22);
-        title.setTextColor(0xff173b32);
+        title.setTextColor(getColor(R.color.ui_primary_dark));
         title.setPadding(0, 0, 0, padding / 2);
         content.addView(title);
 
@@ -89,7 +95,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         statementText = new TextView(this);
         statementText.setTextSize(16);
         statementText.setText("جارٍ تحميل الحسابات...");
-        statementText.setTextColor(0xff202a27);
+        statementText.setTextColor(getColor(R.color.ui_text_primary));
         statementText.setPadding(0, padding, 0, padding);
         content.addView(statementText);
 

@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F5F5F5"
+    android:background="@color/ui_background"
     android:fillViewport="true">
 
     <LinearLayout
@@ -15,7 +15,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="حول التطبيق"
-            android:textColor="#2E7D32"
+            android:textColor="@color/ui_primary"
             android:textSize="22sp"
             android:textStyle="bold"
             android:gravity="center"
@@ -72,7 +72,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="#757575"
+            android:textColor="@color/ui_text_secondary"
             android:textSize="13sp"
             android:paddingTop="16dp" />
 

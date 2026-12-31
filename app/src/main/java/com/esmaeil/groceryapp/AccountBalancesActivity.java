@@ -35,7 +35,13 @@ public final class AccountBalancesActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
+        try { database = AppDatabase.open(getApplicationContext()); }
+        catch (RuntimeException openFailure) {
+            TextView error = new TextView(this);
+            error.setText("تعذر فتح قاعدة البيانات المحلية. لم يتم تعديل أي بيانات.");
+            error.setTextSize(16); error.setPadding(24,24,24,24);
+            error.setTextColor(getColor(R.color.ui_text_primary)); setContentView(error); return;
+        }
         buildScreen();
         loadBalances();
     }
@@ -53,7 +59,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("دفتر الأستاذ — أرصدة جميع الحسابات");
         title.setTextSize(22);
-        title.setTextColor(0xff173b32);
+        title.setTextColor(getColor(R.color.ui_primary_dark));
         title.setGravity(Gravity.RIGHT);
         title.setPadding(0, 0, 0, dp(8));
         content.addView(title);
@@ -61,7 +67,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         TextView explanation = new TextView(this);
         explanation.setText("الأرقام محسوبة من القيود المرحلة فقط. اضغط على أي حساب لعرض حركاته ومراجع مستنداته.");
         explanation.setTextSize(14);
-        explanation.setTextColor(0xff52615c);
+        explanation.setTextColor(getColor(R.color.ui_text_secondary));
         explanation.setPadding(0, 0, 0, dp(12));
         content.addView(explanation);
 
@@ -72,7 +78,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
         totals = new TextView(this);
         totals.setTextSize(15);
-        totals.setTextColor(0xff173b32);
+        totals.setTextColor(getColor(R.color.ui_primary_dark));
         totals.setPadding(0, dp(10), 0, dp(12));
         content.addView(totals);
 
@@ -88,7 +94,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
         TextView footer = new TextView(this);
         footer.setText("تنبيه: لا تُجمع أرصدة الريال اليمني والريال السعودي في رقم واحد.");
-        footer.setTextColor(0xff8a4b08);
+        footer.setTextColor(getColor(R.color.ui_warning_text));
         footer.setPadding(0, dp(14), 0, dp(8));
         content.addView(footer);
 
