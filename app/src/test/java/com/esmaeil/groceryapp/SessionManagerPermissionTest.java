@@ -56,6 +56,21 @@ public class SessionManagerPermissionTest {
                 SessionManager.Permission.SETTLEMENT_DISCOUNT));
     }
 
+    @Test public void financialReportsAreLimitedToOwnerManagerAndAccountant() {
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_OWNER,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_MANAGER,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+        assertTrue(SessionManager.isAllowed(AppUser.ROLE_ACCOUNTANT,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_SALES,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+        assertFalse(SessionManager.isAllowed(AppUser.ROLE_INVENTORY,
+                SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+    }
+
     @Test public void inventoryRoleCannotPostFinancialOperations() {
         assertTrue(SessionManager.isAllowed(AppUser.ROLE_INVENTORY, SessionManager.Permission.MANAGE_INVENTORY));
         assertFalse(SessionManager.isAllowed(AppUser.ROLE_INVENTORY, SessionManager.Permission.POST_SALE));
