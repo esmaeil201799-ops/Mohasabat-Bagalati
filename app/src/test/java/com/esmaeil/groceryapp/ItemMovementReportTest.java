@@ -60,9 +60,14 @@ public class ItemMovementReportTest {
         insertInvoiceLine("draft-1", "SALE_CREDIT", customer.partnerId,
                 "DRAFT", 9_000_000L, 300L);
 
-        ItemMovementSummary summary = database.inventoryDao()
-                .getItemMovementSummary(item.itemId);
-        List<ItemMovementRow> rows = database.inventoryDao().getItemMovementRows(item.itemId);
+        AtomicReference<ItemMovementSummary> summaryRef = new AtomicReference<>();
+        AtomicReference<List<ItemMovementRow>> rowsRef = new AtomicReference<>();
+        onWorker(() -> {
+            summaryRef.set(database.inventoryDao().getItemMovementSummary(item.itemId));
+            rowsRef.set(database.inventoryDao().getItemMovementRows(item.itemId));
+        });
+        ItemMovementSummary summary = summaryRef.get();
+        List<ItemMovementRow> rows = rowsRef.get();
 
         assertEquals(5_000_000L, summary.soldQuantityScaled);
         assertEquals(2, rows.size());
@@ -85,8 +90,10 @@ public class ItemMovementReportTest {
         addMovement(item.itemId, "SALE_RETURN", 500_000L);
         addMovement(item.itemId, "STOCK_ADJUSTMENT", -250_000L);
 
-        ItemMovementSummary summary = database.inventoryDao()
-                .getItemMovementSummary(item.itemId);
+        AtomicReference<ItemMovementSummary> summaryRef = new AtomicReference<>();
+        onWorker(() -> summaryRef.set(
+                database.inventoryDao().getItemMovementSummary(item.itemId)));
+        ItemMovementSummary summary = summaryRef.get();
 
         assertEquals(10_000_000L, summary.openingQuantityScaled);
         assertEquals(5_000_000L, summary.purchasedQuantityScaled);
