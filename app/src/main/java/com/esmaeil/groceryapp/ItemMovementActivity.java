@@ -117,12 +117,34 @@ public final class ItemMovementActivity extends AppCompatActivity {
                         .getItemMovementSummary(item.itemId);
                 List<ItemMovementRow> rows = database.inventoryDao()
                         .getItemMovementRows(item.itemId);
-                String unitName = database.inventoryDao().getUnitName(item.baseUnitId);
+                List<ItemStockMovementRow> ledgerRows = database.inventoryDao()
+                        .getNonInvoiceItemMovements(item.itemId);
+                String unitName = database.inventoryDao().getUnitName(current.baseUnitId);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     selectedItem = item;
                     allRows.clear();
                     if (rows != null) allRows.addAll(rows);
+                    if (ledgerRows != null) {
+                        for (ItemStockMovementRow movement : ledgerRows) {
+                            ItemMovementRow row = new ItemMovementRow();
+                            row.invoiceId = movement.referenceId;
+                            row.sourceType = movement.movementType;
+                            row.movementLabel = "OPENING_STOCK".equals(movement.movementType)
+                                    ? "رصيد افتتاحي" : "STOCK_ADJUSTMENT".equals(movement.movementType)
+                                    ? "تسوية جرد" : movement.movementType;
+                            row.counterpartyName = "—";
+                            row.issuedAt = movement.issuedAt;
+                            row.recordedAt = movement.date;
+                            row.quantityScaled = movement.quantityChangeScaled != 0
+                                    ? movement.quantityChangeScaled
+                                    : movement.quantityChange * QuantityMath.SCALE;
+                            row.unitName = unitName == null ? "" : unitName;
+                            row.currencyCode = movement.currencyCode;
+                            allRows.add(row);
+                        }
+                    }
+                    allRows.sort((left, right) -> Long.compare(right.issuedAt, left.issuedAt));
                     renderDetails(current, summary, unitName);
                 });
             } catch (RuntimeException failure) {
@@ -159,7 +181,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
         details.addView(text("الحركة التفصيلية", 18, R.color.ui_primary_dark, true));
         movementFilter = new Spinner(this);
         String[] filters = {"كل الحركات", "المبيعات النقدية", "المبيعات الآجلة",
-                "المشتريات", "المرتجعات"};
+                "المشتريات", "المرتجعات", "الرصيد الافتتاحي والتسويات"};
         movementFilter.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, filters));
         details.addView(movementFilter);
@@ -185,11 +207,13 @@ public final class ItemMovementActivity extends AppCompatActivity {
         for (ItemMovementRow row : allRows) {
             if (!matches(row, filter)) continue;
             shown++;
-            String date = new SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.ROOT)
-                    .format(new Date(row.issuedAt));
+            String date = row.issuedAt > 0
+                    ? new SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.ROOT)
+                    .format(new Date(row.issuedAt))
+                    : (row.recordedAt == null ? "—" : row.recordedAt);
             String quantity = quantity(row.quantityScaled) + " "
                     + (row.unitName == null ? "" : row.unitName);
-            String amount = row.lineTotal + " " + row.currencyCode;
+            String amount = row.lineTotal == 0 ? "—" : row.lineTotal + " " + row.currencyCode;
             TextView entry = text(row.movementLabel + "\n"
                     + "الطرف: " + row.counterpartyName + "\n"
                     + "التاريخ: " + date + "\n"
@@ -220,7 +244,8 @@ public final class ItemMovementActivity extends AppCompatActivity {
         if (filter == 1) return "بيع نقدي".equals(row.movementLabel);
         if (filter == 2) return "بيع آجل".equals(row.movementLabel);
         if (filter == 3) return "شراء".equals(row.movementLabel);
-        return row.movementLabel != null && row.movementLabel.contains("مرتجع");
+        if (filter == 4) return row.movementLabel != null && row.movementLabel.contains("مرتجع");
+        return "رصيد افتتاحي".equals(row.movementLabel) || "تسوية جرد".equals(row.movementLabel);
     }
 
     private TextView summaryLine(String label, long scaled) {
