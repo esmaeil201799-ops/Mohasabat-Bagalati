@@ -82,9 +82,10 @@ public final class ItemMovementActivity extends AppCompatActivity {
                                 R.color.ui_text_secondary, false));
                         return;
                     }
-                    for (InventoryItem item : items) {
+                    for (int index = 0; index < items.size(); index++) {
+                        InventoryItem item = items.get(index);
                         TextView card = text(item.itemName + "\nالمتوفر: "
-                                + quantity(item.quantityScaled) + " " + safeUnit(item.baseUnitId)
+                                + quantity(item.quantityScaled) + " " + unitNames.get(index)
                                 + "     العملة: " + item.currencyCode, 15,
                                 R.color.ui_text_primary, true);
                         card.setBackgroundResource(R.drawable.bg_ui_card);
