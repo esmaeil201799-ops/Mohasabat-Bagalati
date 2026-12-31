@@ -101,6 +101,8 @@ public final class ItemMovementActivity extends AppCompatActivity {
     private void loadItemDetails(InventoryItem item) {
         databaseExecutor.execute(() -> {
             try {
+                InventoryItem current = database.inventoryDao().getItem(item.itemId);
+                if (current == null) throw new IllegalStateException("الصنف لم يعد موجوداً");
                 ItemMovementSummary summary = database.inventoryDao()
                         .getItemMovementSummary(item.itemId);
                 List<ItemMovementRow> rows = database.inventoryDao()
@@ -111,7 +113,7 @@ public final class ItemMovementActivity extends AppCompatActivity {
                     selectedItem = item;
                     allRows.clear();
                     if (rows != null) allRows.addAll(rows);
-                    renderDetails(item, summary, unitName);
+                    renderDetails(current, summary, unitName);
                 });
             } catch (RuntimeException failure) {
                 runOnUiThread(() -> showError("تعذر تحميل حركة الصنف", failure));
