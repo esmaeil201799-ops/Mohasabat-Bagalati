@@ -10,6 +10,6 @@ public final class AccountBalanceRow {
     public long totalCredit;
 
     public long netDebit() {
-        return totalDebit - totalCredit;
+        return FinancialMath.subtract(totalDebit, totalCredit);
     }
 }
