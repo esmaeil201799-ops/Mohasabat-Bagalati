@@ -4,7 +4,7 @@ on:
   push:
     branches: ['**']
   pull_request:
-    branches: [main, master, 'feature/room-accounting-core']
+    branches: [main, master, 'feature/room-accounting-core', 'feature/refined-ui-design']
   workflow_dispatch:
 
 permissions:
