@@ -33,7 +33,7 @@ public class PartnerBalanceServiceTest {
     }
 
     @Test
-    public void partnerMovementRejectsInvalidLinesAndOverflow() {
+    public void partnerMovementRejectsInvalidLines() {
         expectIllegalArgument(() -> PartnerBalanceService.balanceMovement(
                 BusinessPartner.TYPE_CUSTOMER, -1L, 0L));
         expectIllegalArgument(() -> PartnerBalanceService.balanceMovement(
