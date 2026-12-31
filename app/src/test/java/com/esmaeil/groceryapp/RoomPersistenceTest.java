@@ -2207,7 +2207,10 @@ public class RoomPersistenceTest {
     }
 
     private AppDatabase openDatabase() {
-        return AppDatabase.open(context, TEST_DATABASE);
+        AppDatabase database = AppDatabase.open(context, TEST_DATABASE);
+        TenantIdentityProvider.configure(database, "room-test-tenant",
+                "room-test-installation", "room-test-branch");
+        return database;
     }
 
     private static void establishOwner(AppDatabase database) {
@@ -3474,6 +3477,58 @@ public class RoomPersistenceTest {
         } finally {
             migrated.close();
         }
+    }
+
+    @Test
+    public void outboxIdentityIsRequiredAndExplicitlyConfigured() {
+        AppDatabase database = openDatabase();
+        try {
+            database.erpDao().deleteSetting(TenantIdentityProvider.TENANT_KEY);
+            boolean missingTenantRejected = false;
+            try { TenantIdentityProvider.requireIdentity(database); }
+            catch (IllegalArgumentException expected) { missingTenantRejected = true; }
+            assertTrue(missingTenantRejected);
+            database.erpDao().putSetting(TenantIdentityProvider.TENANT_KEY, "tenant-explicit");
+            database.erpDao().deleteSetting(TenantIdentityProvider.INSTALLATION_KEY);
+            boolean missingInstallationRejected = false;
+            try { new OutboxService(database).enqueueWithinTransaction("INVOICE", "id-1",
+                    "INVOICE_POSTED", 1, "missing-installation", "payload", 1); }
+            catch (IllegalArgumentException expected) { missingInstallationRejected = true; }
+            assertTrue(missingInstallationRejected);
+            String installation = TenantIdentityProvider.initializeInstallation(
+                    database, "tenant-explicit", null);
+            assertNotNull(installation);
+            assertEquals(installation, TenantIdentityProvider.requireIdentity(database).installationId);
+        } finally { database.close(); }
+    }
+
+    @Test
+    public void outboxParticipatesInCallerTransactionAndRejectsPayloadConflictAtomically() {
+        AppDatabase database = openDatabase();
+        try {
+            OutboxService outbox = new OutboxService(database);
+            OutboxEvent first = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_POSTED", 1, "atomic-key", "payload-v1", 10);
+            OutboxEvent retry = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_POSTED", 1, "atomic-key", "payload-v1", 11);
+            assertEquals(first.eventId, retry.eventId);
+            assertEquals(1L, first.sequence);
+            assertEquals(1, database.outboxDao().count());
+            boolean rejected = false;
+            try {
+                database.runInTransaction(() -> {
+                    database.erpDao().putSetting("test.atomic.rollback", "must-rollback");
+                    outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                            "INVOICE_POSTED", 1, "atomic-key", "payload-v2", 12);
+                });
+            } catch (IllegalStateException expected) { rejected = true; }
+            assertTrue(rejected);
+            assertNull(database.erpDao().getSetting("test.atomic.rollback"));
+            assertEquals(1, database.outboxDao().count());
+            OutboxEvent next = outbox.enqueueWithinTransaction("INVOICE", "atomic-invoice",
+                    "INVOICE_UPDATED", 1, "atomic-next", "payload-v3", 13);
+            assertEquals(2L, next.sequence);
+        } finally { database.close(); }
     }
 
     private void createVersionTwelveDatabase() throws IOException {

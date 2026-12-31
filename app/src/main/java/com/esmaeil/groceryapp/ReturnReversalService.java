@@ -161,6 +161,10 @@ public final class ReturnReversalService {
             AccountingAccounts.audit(database, actor.userId, "REVERSE",
                     "RETURN_REVERSAL", returned.invoiceId,
                     "عكس المرتجع: " + reason.trim(), timestamp);
+            new OutboxService(database).enqueueWithinTransaction("INVOICE", reversalInvoice.invoiceId,
+                    "RETURN_REVERSAL_POSTED", 1, "return-reversal:" + idempotencyKey,
+                    "RETURN_REVERSAL:" + returned.invoiceId + ":" + reversalInvoice.invoiceId,
+                    timestamp);
             result[0] = reversalInvoice;
         });
         return result[0];

@@ -20,49 +20,65 @@ public final class OutboxService {
                                String aggregateType, String aggregateId, String eventType,
                                int payloadVersion, String idempotencyKey, String payload,
                                long occurredAt) {
-        requireText(tenantId, "tenantId");
-        requireText(installationId, "installationId");
+        SyncIdentity identity = new SyncIdentity(tenantId, installationId, branchId);
+        final AtomicReference<OutboxEvent> result = new AtomicReference<>();
+        database.runInTransaction(() -> result.set(enqueueWithinTransaction(identity,
+                aggregateType, aggregateId, eventType, payloadVersion, idempotencyKey,
+                payload, occurredAt)));
+        return result.get();
+    }
+
+    /** Must be called from the caller's active Room transaction. */
+    public OutboxEvent enqueueWithinTransaction(SyncIdentity identity,
+            String aggregateType, String aggregateId, String eventType, int payloadVersion,
+            String idempotencyKey, String payload, long occurredAt) {
+        if (identity == null) throw new IllegalArgumentException("sync identity is required");
+        requireText(identity.tenantId, "tenantId");
+        requireText(identity.installationId, "installationId");
         requireText(aggregateType, "aggregateType");
         requireText(aggregateId, "aggregateId");
         requireText(eventType, "eventType");
         requireText(idempotencyKey, "idempotencyKey");
         if (payload == null) throw new IllegalArgumentException("payload is required");
         if (payloadVersion < 1) throw new IllegalArgumentException("payloadVersion must be positive");
-        final String payloadHash = sha256(payload);
-        AtomicReference<OutboxEvent> result = new AtomicReference<>();
-        database.runInTransaction(() -> {
-            OutboxEvent existing = database.outboxDao()
-                    .findByTenantAndIdempotencyKey(tenantId, idempotencyKey);
-            if (existing != null) {
-                if (!existing.payloadHash.equals(payloadHash)) {
-                    throw new IllegalStateException(
-                            "Idempotency key was already used with a different payload");
-                }
-                result.set(existing);
-                return;
+        String payloadHash = sha256(payload);
+        OutboxEvent existing = database.outboxDao()
+                .findByTenantAndIdempotencyKey(identity.tenantId, idempotencyKey);
+        if (existing != null) {
+            if (!existing.payloadHash.equals(payloadHash)) {
+                throw new IllegalStateException(
+                        "Idempotency key was already used with a different payload");
             }
-            OutboxEvent event = new OutboxEvent();
-            event.eventId = UUID.randomUUID().toString();
-            event.tenantId = tenantId;
-            event.branchId = branchId;
-            event.installationId = installationId;
-            event.aggregateType = aggregateType;
-            event.aggregateId = aggregateId;
-            event.sequence = database.outboxDao()
-                    .nextSequence(tenantId, aggregateType, aggregateId);
-            event.eventType = eventType;
-            event.payloadVersion = payloadVersion;
-            event.payload = payload;
-            event.payloadHash = payloadHash;
-            event.idempotencyKey = idempotencyKey;
-            event.occurredAt = occurredAt;
-            event.state = "PENDING";
-            event.attemptCount = 0;
-            event.createdAt = System.currentTimeMillis();
-            database.outboxDao().insert(event);
-            result.set(event);
-        });
-        return result.get();
+            return existing;
+        }
+        OutboxEvent event = new OutboxEvent();
+        event.eventId = UUID.randomUUID().toString();
+        event.tenantId = identity.tenantId;
+        event.branchId = identity.branchId;
+        event.installationId = identity.installationId;
+        event.aggregateType = aggregateType;
+        event.aggregateId = aggregateId;
+        event.sequence = database.outboxDao()
+                .nextSequence(identity.tenantId, aggregateType, aggregateId);
+        event.eventType = eventType;
+        event.payloadVersion = payloadVersion;
+        event.payload = payload;
+        event.payloadHash = payloadHash;
+        event.idempotencyKey = idempotencyKey;
+        event.occurredAt = occurredAt;
+        event.state = "PENDING";
+        event.attemptCount = 0;
+        event.createdAt = System.currentTimeMillis();
+        database.outboxDao().insert(event);
+        return event;
+    }
+
+    public OutboxEvent enqueueWithinTransaction(String aggregateType, String aggregateId,
+            String eventType, int payloadVersion, String idempotencyKey,
+            String payload, long occurredAt) {
+        return enqueueWithinTransaction(TenantIdentityProvider.requireIdentity(database),
+                aggregateType, aggregateId, eventType, payloadVersion,
+                idempotencyKey, payload, occurredAt);
     }
 
     private static void requireText(String value, String name) {
