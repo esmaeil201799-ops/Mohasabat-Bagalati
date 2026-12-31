@@ -7,6 +7,7 @@ public final class ItemMovementRow {
     public String movementLabel;
     public String counterpartyName;
     public long issuedAt;
+    public String recordedAt;
     public long quantityScaled;
     public String unitName;
     public long unitPrice;
