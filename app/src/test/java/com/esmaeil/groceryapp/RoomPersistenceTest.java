@@ -3466,7 +3466,7 @@ public class RoomPersistenceTest {
             assertEquals("PENDING", first.state);
             assertEquals(64, first.payloadHash.length());
             assertTrue(first.payload.startsWith("v1."));
-            assertEquals("{\\"total\\":125}", new OutboxPayloadCipher(
+            assertEquals("{\"total\":125}", new OutboxPayloadCipher(
                     OutboxPayloadKeyProviders.getDefault()).decrypt(first.payload,
                     first.tenantId, first.installationId, first.aggregateType,
                     first.idempotencyKey, first.sequence));

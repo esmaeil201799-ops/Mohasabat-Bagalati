@@ -5,7 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.util.Base64;
+import android.util.Base64;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -43,9 +43,9 @@ public final class OutboxPayloadCipher {
         cipher.updateAAD(buildAad(tenantId, installationId, aggregateType,
                 idempotencyKey, sequence));
         byte[] encrypted = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-        Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
-        return VERSION + "." + encoder.encodeToString(iv) + "."
-                + encoder.encodeToString(encrypted);
+        int flags = Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING;
+        return VERSION + "." + Base64.encodeToString(iv, flags) + "."
+                + Base64.encodeToString(encrypted, flags);
     }
 
     public String decrypt(String envelope, String tenantId, String installationId,
@@ -57,9 +57,9 @@ public final class OutboxPayloadCipher {
             throw new GeneralSecurityException("Unsupported Outbox payload envelope");
         }
         try {
-            Base64.Decoder decoder = Base64.getUrlDecoder();
-            byte[] iv = decoder.decode(parts[1]);
-            byte[] ciphertext = decoder.decode(parts[2]);
+            int flags = Base64.URL_SAFE | Base64.NO_WRAP;
+            byte[] iv = Base64.decode(parts[1], flags);
+            byte[] ciphertext = Base64.decode(parts[2], flags);
             if (iv.length != IV_BYTES || ciphertext.length < 16) {
                 throw new GeneralSecurityException("Malformed Outbox payload envelope");
             }
