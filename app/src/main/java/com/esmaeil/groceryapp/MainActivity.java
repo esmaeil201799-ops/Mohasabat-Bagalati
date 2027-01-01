@@ -1161,9 +1161,25 @@ public class MainActivity extends AppCompatActivity {
                     resultMessage += "؛ احتُفظ بمفتاح إعادة المحاولة لتجنب التكرار";
                 }
                 String finalResultMessage = resultMessage;
+                AppUser documentViewer = SessionManager.currentUser(database);
+                boolean canOpenInvoiceDocument = documentViewer != null
+                        && SessionManager.isAllowed(documentViewer.role,
+                                SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
-                        showMessage(finalResultMessage);
+                        if (canOpenInvoiceDocument) {
+                            new AlertDialog.Builder(this)
+                                    .setTitle("تم اعتماد فاتورة البيع")
+                                    .setMessage(finalResultMessage)
+                                    .setPositiveButton("عرض الفاتورة / الطباعة", (dialog, which) ->
+                                            startActivity(new Intent(this, SourceDocumentActivity.class)
+                                                    .putExtra("sourceType", "SALE")
+                                                    .putExtra("sourceId", invoice.invoiceId)))
+                                    .setNegativeButton("إغلاق", null)
+                                    .show();
+                        } else {
+                            showMessage(finalResultMessage);
+                        }
                         saleCart.clear();
                         saleCartLabels.clear();
                         saleCartCurrency = null;
