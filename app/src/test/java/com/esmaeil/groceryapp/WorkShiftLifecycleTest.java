@@ -115,6 +115,26 @@ public class WorkShiftLifecycleTest {
     }
 
     @Test
+    public void cashierCannotCloseAnotherUsersShift() {
+        WorkShiftService service = new WorkShiftService(database);
+        WorkShift shift = service.openShift("cash-yer", 250L);
+        AppUser cashier = new AppUser();
+        cashier.userId = "workshift-cashier";
+        cashier.username = "workshift-cashier";
+        cashier.role = AppUser.ROLE_CASHIER;
+        cashier.isActive = true;
+        cashier.createdAt = System.currentTimeMillis();
+        database.erpDao().insertAppUser(cashier);
+
+        SessionManager.establish(cashier.userId);
+        assertThrows(SecurityException.class, () -> service.closeShift(shift.shiftId, 250L));
+        assertEquals("OPEN", database.erpDao().getWorkShift(shift.shiftId).status);
+
+        SessionManager.establish("workshift-owner");
+        assertEquals("CLOSED", service.closeShift(shift.shiftId, 250L).status);
+    }
+
+    @Test
     public void onlyOneConcurrentCloseCanCommit() throws Exception {
         WorkShiftService service = new WorkShiftService(database);
         WorkShift shift = service.openShift("cash-yer", 0L);
