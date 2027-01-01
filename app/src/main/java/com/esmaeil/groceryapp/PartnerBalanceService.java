@@ -36,6 +36,72 @@ public final class PartnerBalanceService {
         return balances;
     }
 
+    /**
+     * Returns the partner's per-currency balance immediately before and after a posted entry.
+     * All partner lines in the same journal entry are applied as one movement group.
+     */
+    public PartnerBalanceSnapshot getSnapshotAtEntry(String partnerId, String entryId) {
+        SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+        BusinessPartner partner = database.erpDao().getPartner(partnerId);
+        if (partner == null) throw new IllegalArgumentException("العميل أو المورد غير موجود");
+        if (entryId == null || entryId.trim().isEmpty()) {
+            throw new IllegalArgumentException("مرجع القيد مطلوب لحساب الرصيد");
+        }
+        return calculateSnapshot(partner.type,
+                database.erpDao().getPartnerStatementRows(partnerId), entryId);
+    }
+
+    static PartnerBalanceSnapshot calculateSnapshot(String partnerType,
+                                                       List<PartnerStatementRow> rows,
+                                                       String targetEntryId) {
+        if (rows == null || targetEntryId == null || targetEntryId.trim().isEmpty()) {
+            throw new IllegalArgumentException("حركات الحساب ومرجع القيد مطلوبة");
+        }
+        Map<String, Long> balances = new LinkedHashMap<>();
+        Map<String, Long> previous = null;
+        Map<String, Long> current = null;
+        boolean found = false;
+        int index = 0;
+        while (index < rows.size()) {
+            String groupEntryId = rows.get(index).entryId;
+            if (groupEntryId == null) {
+                throw new IllegalStateException("حركة دفتر الأستاذ لا تحتوي مرجع القيد");
+            }
+            int end = index + 1;
+            while (end < rows.size() && groupEntryId.equals(rows.get(end).entryId)) end++;
+            boolean target = targetEntryId.equals(groupEntryId);
+            if (target) previous = new LinkedHashMap<>(balances);
+            for (int i = index; i < end; i++) {
+                PartnerStatementRow row = rows.get(i);
+                if (!MoneyCurrency.YER.equals(row.currencyCode)
+                        && !MoneyCurrency.SAR.equals(row.currencyCode)) {
+                    throw new IllegalStateException("عملة غير مدعومة في كشف حساب الطرف");
+                }
+                long before = balances.containsKey(row.currencyCode)
+                        ? balances.get(row.currencyCode) : 0L;
+                long movement = balanceMovement(partnerType, row.debit, row.credit);
+                balances.put(row.currencyCode, FinancialMath.add(before, movement));
+            }
+            if (target) {
+                current = new LinkedHashMap<>(balances);
+                found = true;
+                break;
+            }
+            index = end;
+        }
+        if (!found) {
+            throw new IllegalStateException("القيد المطلوب غير موجود ضمن حركات الطرف المرحلة");
+        }
+        ensureCurrencies(previous);
+        ensureCurrencies(current);
+        return new PartnerBalanceSnapshot(previous, current);
+    }
+
+    private static void ensureCurrencies(Map<String, Long> balances) {
+        if (!balances.containsKey(MoneyCurrency.YER)) balances.put(MoneyCurrency.YER, 0L);
+        if (!balances.containsKey(MoneyCurrency.SAR)) balances.put(MoneyCurrency.SAR, 0L);
+    }
+
     /** Preview signed impact of a proposed journal line without writing or changing balances. */
     public long previewAfter(String partnerId, String currencyCode,
                              long debit, long credit) {
