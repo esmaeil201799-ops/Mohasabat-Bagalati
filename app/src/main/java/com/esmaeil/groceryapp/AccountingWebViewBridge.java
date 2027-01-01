@@ -160,7 +160,7 @@ public final class AccountingWebViewBridge {
             MoneyCurrency.requireSupported(normalized);
             CashBox cashBox = database.erpDao().getActiveCashBoxForCurrency(normalized);
             if (cashBox == null) throw new IllegalArgumentException(
-                    "لا يوجد صندوق نشط بعملة " + normalized + "؛ راجع إعداد الصناديق من حساب المالك");
+                    "لا يوجد صندوق نشط بعملة " + normalized + "؛ سجّل الرصيد النقدي الافتتاحي من شاشة العمليات المحاسبية أولاً");
             JSONObject data = new JSONObject();
             put(data, "cashBoxId", cashBox.cashBoxId);
             put(data, "name", cashBox.name);
