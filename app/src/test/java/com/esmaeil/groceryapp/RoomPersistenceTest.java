@@ -371,6 +371,7 @@ public class RoomPersistenceTest {
                     new ByteArrayInputStream(encryptedBackup.toByteArray()),
                     "Legacy-V14-Backup-2027".toCharArray());
         } catch (IOException error) {
+            error.printStackTrace();
             throw new AssertionError("Room v14 encrypted backup upgrade failed: "
                     + error.getMessage() + "; cause=" + error.getCause(), error);
         }
