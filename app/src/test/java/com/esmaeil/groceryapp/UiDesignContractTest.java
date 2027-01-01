@@ -14,7 +14,7 @@ public class UiDesignContractTest {
   assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.MANAGE_ACCOUNTING));
   assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.MANAGE_USERS));
  }
- @Test public void roomSchemaVersionRemainsFourteen() { assertEquals(14,AppDatabase.SCHEMA_VERSION); }
+ @Test public void roomSchemaVersionIsFifteenWithV14Migration() { assertEquals(15,AppDatabase.SCHEMA_VERSION); assertNotNull(AppDatabase.MIGRATION_14_15); }
  @Test public void cashierDirectSaleHasBarcodeScanAndEditableCartEntry() {
   Context c=ApplicationProvider.getApplicationContext();
   android.view.LayoutInflater inflater=android.view.LayoutInflater.from(c);
