@@ -143,6 +143,12 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         }
     }
 
+    private String displayReference(String referenceId) {
+        if (referenceId == null) return "—";
+        String invoiceNumber = InvoiceNumberService.getNumber(database, referenceId);
+        return invoiceNumber == null ? referenceId : invoiceNumber + " (" + referenceId + ")";
+    }
+
     private void loadStatement(BusinessPartner partner) {
         statementText.setText("جارٍ قراءة الحركات المرحلة من دفتر الأستاذ...");
         databaseExecutor.execute(() -> {
@@ -179,7 +185,7 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                                 .append("المرجع: ")
                                 .append(row.referenceType == null ? "غير محدد" : row.referenceType)
                                 .append(" / ")
-                                .append(row.referenceId == null ? "—" : row.referenceId)
+                                .append(displayReference(row.referenceId))
                                 .append('\n')
                                 .append("مدين: ").append(row.debit).append(" | دائن: ")
                                 .append(row.credit).append(" ").append(row.currencyCode)
