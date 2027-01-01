@@ -668,6 +668,18 @@ public class RoomPersistenceTest {
                     new PartnerBalanceService(database).getPostedBalances(customer.partnerId);
             assertEquals(Long.valueOf(1250), balances.get(MoneyCurrency.YER));
             assertEquals(Long.valueOf(35), balances.get(MoneyCurrency.SAR));
+
+            PartnerBalanceSnapshot sarSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, "reports-sar-entry");
+            assertEquals(Long.valueOf(1250), sarSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(0), sarSnapshot.previous.get(MoneyCurrency.SAR));
+            assertEquals(Long.valueOf(1250), sarSnapshot.current.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(35), sarSnapshot.current.get(MoneyCurrency.SAR));
+
+            PartnerBalanceSnapshot yerSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, "reports-yer-entry");
+            assertEquals(Long.valueOf(0), yerSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(1250), yerSnapshot.current.get(MoneyCurrency.YER));
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
         } finally {
             SessionManager.clear();
