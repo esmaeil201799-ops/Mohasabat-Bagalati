@@ -1284,6 +1284,9 @@ public class MainActivity extends AppCompatActivity {
             try {
                 List<InventoryItem> items = new ExpiryAlertService(database)
                         .getUpcomingExpiryItems(ExpiryAlertService.epochDayUtc(System.currentTimeMillis()));
+                AppUser actor = SessionManager.currentUser(database);
+                final boolean canManageInventory = actor != null && SessionManager.isAllowed(
+                        actor.role, SessionManager.Permission.MANAGE_INVENTORY);
                 ArrayList<String> labels = new ArrayList<>();
                 for (InventoryItem item : items) {
                     String unit = item.baseUnitId == null ? null
@@ -1305,11 +1308,7 @@ public class MainActivity extends AppCompatActivity {
                             .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                                 if (which >= 0 && which < items.size()) {
                                     InventoryItem item = items.get(which);
-                                    AppUser actor = SessionManager.currentUser(database);
-                                    if (actor != null && SessionManager.isAllowed(actor.role,
-                                            SessionManager.Permission.MANAGE_INVENTORY)) {
-                                        showItemActions(item);
-                                    }
+                                    if (canManageInventory) showItemActions(item);
                                 }
                             })
                             .setPositiveButton("إغلاق", null)
