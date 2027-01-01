@@ -24,7 +24,13 @@ sale_service = (java_root / 'com/esmaeil/groceryapp/SaleService.java').read_text
 assert 'Room.databaseBuilder' in database, 'Room database builder missing'
 assert 'AppDatabase.open' in main_activity, 'Main activity is not connected to Room'
 assert 'fallbackToDestructiveMigration' not in database, 'destructive migration fallback is forbidden'
-assert 'version = 14' in database and 'SCHEMA_VERSION = 14' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database and 'MIGRATION_12_13' in database and 'MIGRATION_13_14' in database, 'Room schema 14 migration chain missing'
+assert 'version = 15' in database and 'SCHEMA_VERSION = 15' in database and 'MIGRATION_8_9' in database and 'MIGRATION_9_10' in database and 'MIGRATION_10_11' in database and 'MIGRATION_11_12' in database and 'MIGRATION_12_13' in database and 'MIGRATION_13_14' in database and 'MIGRATION_14_15' in database, 'Room schema 15 migration chain missing'
+schema_v14 = json.loads((root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/14.json').read_text(encoding='utf-8'))['database']
+assert schema_v14['version'] == 14 and schema_v14['identityHash'] == 'd271224f312d7616b878c3fbc6b31272', 'Room v14 historical schema identity changed'
+schema_v15_path = root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/15.json'
+assert schema_v15_path.is_file(), 'Generated Room v15 schema missing'
+schema_v15 = json.loads(schema_v15_path.read_text(encoding='utf-8'))['database']
+assert schema_v15['version'] == 15 and any(entity['tableName'] == 'posting_corrections' for entity in schema_v15['entities']), 'Room v15 correction ledger schema missing'
 schema_v13 = json.loads((root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/13.json').read_text(encoding='utf-8'))['database']
 assert schema_v13['version'] == 13 and schema_v13['identityHash'] == '6ca106831973dcbd35da41c1f93c88a2', 'Room v13 historical schema identity changed'
 assert 'OutboxEvent.class' in database and 'outboxDao()' in database, 'Room Outbox entity/DAO registration missing'
