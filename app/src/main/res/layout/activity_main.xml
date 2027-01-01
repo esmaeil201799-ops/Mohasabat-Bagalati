@@ -1,9 +1,4 @@
-<?xml version="1
-        <Button
-            android:id="@+id/btnPartnerAging"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="تقرير أعمار ديون العملاء والموردين" />.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -242,6 +237,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="كشوف حساب العملاء والموردين" />
+        <Button
+            android:id="@+id/btnPartnerAging"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تقرير أعمار ديون العملاء والموردين" />
         <Button
             android:id="@+id/btnAccountBalances"
             android:layout_width="match_parent"
