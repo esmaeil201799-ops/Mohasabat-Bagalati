@@ -90,6 +90,81 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void postingCorrectionReviewSearchFindsInvoiceByNumberAndPartnerNameWithoutMutation() {
+        AppDatabase database = openDatabase();
+        try {
+            BusinessPartner partner = createPartner(database, "correction-customer-1",
+                    BusinessPartner.TYPE_CUSTOMER);
+            partner.name = "عميل اختبار التصحيح";
+            database.erpDao().updatePartner(partner);
+
+            Invoice invoice = new Invoice();
+            invoice.invoiceId = "correction-invoice-1";
+            invoice.idempotencyKey = "correction-idempotency-1";
+            invoice.requestFingerprint = "correction-fingerprint-1";
+            invoice.type = "SALE_CREDIT";
+            invoice.partnerId = partner.partnerId;
+            invoice.issuedAt = 1_798_800_000_000L;
+            invoice.currencyCode = "YER";
+            invoice.total = 12500L;
+            invoice.paid = 2500L;
+            invoice.paymentStatus = "PARTIAL";
+            invoice.status = "POSTED";
+            database.erpDao().insertInvoice(invoice);
+            database.erpDao().putSetting("invoice_number:" + invoice.invoiceId, "SAL-00000991");
+
+            AppUser accountant = new AppUser();
+            accountant.userId = "correction-review-accountant";
+            accountant.username = "correction-review-accountant";
+            accountant.role = AppUser.ROLE_ACCOUNTANT;
+            accountant.createdAt = System.currentTimeMillis();
+            database.erpDao().insertAppUser(accountant);
+            SessionManager.establish(accountant.userId);
+
+            PostingCorrectionService service = new PostingCorrectionService(database);
+            List<PostingCorrectionCandidate> byNumber = service.search("SAL-00000991");
+            assertEquals(1, byNumber.size());
+            assertEquals(invoice.invoiceId, byNumber.get(0).invoiceId);
+            assertEquals(partner.partnerId, byNumber.get(0).partnerId);
+            assertEquals(12500L, byNumber.get(0).total);
+            assertEquals(2500L, byNumber.get(0).paid);
+
+            List<PostingCorrectionCandidate> byName = service.search("عميل اختبار التصحيح");
+            assertEquals(1, byName.size());
+            assertEquals(invoice.invoiceId, byName.get(0).invoiceId);
+
+            assertEquals("POSTED", database.erpDao().getInvoice(invoice.invoiceId).status);
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void cashierCannotSearchPostingCorrectionCandidates() {
+        AppDatabase database = openDatabase();
+        try {
+            AppUser cashier = new AppUser();
+            cashier.userId = "correction-review-cashier";
+            cashier.username = "correction-review-cashier";
+            cashier.role = AppUser.ROLE_CASHIER;
+            cashier.createdAt = System.currentTimeMillis();
+            database.erpDao().insertAppUser(cashier);
+            SessionManager.establish(cashier.userId);
+
+            boolean denied = false;
+            try {
+                new PostingCorrectionService(database).search("");
+            } catch (SecurityException expected) {
+                denied = true;
+            }
+            assertTrue(denied);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void outboxDeliveryPreservesAggregateOrderAndPersistsRetryAndSentStates() {
         AppDatabase database = openDatabase();
         try {
