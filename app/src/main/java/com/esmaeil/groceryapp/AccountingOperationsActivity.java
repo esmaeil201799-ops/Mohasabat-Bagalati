@@ -24,9 +24,6 @@ import java.util.concurrent.Executors;
 
 public final class AccountingOperationsActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
-    private AppDatabase database;
-    private String selectedPartnerId;
-
     private final Object databaseLock = new Object();
     private AppDatabase database;
     private String selectedPartnerId;
@@ -1326,12 +1323,4 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         }
     }
 
-    @Override
-    protected void onDestroy() {
-        if (database != null) {
-            databaseExecutor.execute(database::close);
-        }
-        databaseExecutor.shutdown();
-        super.onDestroy();
-    }
 }
