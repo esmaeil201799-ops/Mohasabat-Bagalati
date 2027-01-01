@@ -2215,6 +2215,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (item == null) {
                         selectedItem = null;
+                        autoAddScannedItem = false;
                         showMessage("لا يوجد صنف نشط بهذا الباركود");
                     } else {
                         itemSearch.setText(item.itemName);
