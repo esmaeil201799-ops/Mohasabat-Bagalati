@@ -73,10 +73,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:#f5f8f6;padding:12px;b
 
 <section id="legacyExport" class="card legacy" hidden>
 <h2>أرشيف الواجهة القديمة</h2>
-<p class="muted">قد توجد بيانات قديمة محفوظة محلياً من الواجهة السابقة. لا تُستخدم هذه البيانات في البيع أو الأرصدة الحالية، ولم تُحذف أو تُعدّل. يمكن للمالك تصدير نسخة احتياطية منها للاحتفاظ بها خارج التطبيق.</p>
+<p class="muted">قد توجد بيانات قديمة محفوظة محلياً من الواجهة السابقة. لا تُستخدم هذه البيانات في البيع أو الأرصدة الحالية، ولم تُحذف أو تُعدّل. يمكن للمالك تصدير نسخة منها، ثم استيراد الملف من قسم النسخ الاحتياطي في الشاشة الأصلية ليُحفظ كأرشيف مراجعة فقط، دون تحويله إلى مخزون أو قيود تشغيلية.</p>
 <button id="exportLegacy" class="secondary">تصدير بيانات الواجهة القديمة فقط</button>
-<label for="importLegacy">دمج نسخة أرشيف قديمة (لا تستورد إلى Room)</label>
-<input id="importLegacy" type="file" accept="application/json,.json">
+
 </section>
 
 <script>
@@ -279,7 +278,6 @@ document.getElementById('exportLegacy').addEventListener('click',()=>{
  if(inFlight)return;
  try{exportBackup();}catch(error){feedback(error.message,'error');}
 });
-document.getElementById('importLegacy').addEventListener('change',importBackup);
 async function init(){
  await loadCashBox();
  try{
