@@ -41,17 +41,34 @@ jobs:
       - name: Build debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify APK Exists
+      - name: Verify debug APK Exists
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
-          echo "APK generated successfully."
+          echo "Debug APK generated successfully."
 
-      - name: Upload APK Artifact
+      - name: Upload debug APK Artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Mohasabat-Bagalati-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Build unsigned release APK
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify unsigned release APK Exists
+        run: |
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          echo "Unsigned release APK generated successfully."
+
+      - name: Upload unsigned release APK Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Mohasabat-Bagalati-release-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: warn
           retention-days: 14
 
@@ -88,8 +105,8 @@ jobs:
                   room_tests += int(root.get("tests", "0"))
 
           print(f"JVM tests: {totals}; RoomPersistenceTest executed: {room_tests}")
-          if totals["tests"] == 0 or room_tests < 19:
-              raise SystemExit("Expected JVM coverage including all 19 Room persistence tests")
+          if totals["tests"] == 0 or room_tests < 77:
+              raise SystemExit("Expected JVM coverage including all 77 Room persistence tests")
           if totals["failures"] or totals["errors"]:
               raise SystemExit("One or more JVM tests failed")
           PY
