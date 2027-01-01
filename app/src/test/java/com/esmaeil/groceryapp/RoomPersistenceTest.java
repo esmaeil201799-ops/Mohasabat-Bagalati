@@ -2448,30 +2448,31 @@ public class RoomPersistenceTest {
 
     @Test
     public void invoiceNumbersRemainSequentialStableAndPersistent() {
-        AppDatabase database = openDatabase();
+        AppDatabase firstDatabase = openDatabase();
         try {
-            database.runInTransaction(() -> {
+            firstDatabase.runInTransaction(() -> {
                 assertEquals("SAL-00000001", InvoiceNumberService.assign(
-                        database, "SALE_CASH", "numbered-sale-1"));
+                        firstDatabase, "SALE_CASH", "numbered-sale-1"));
                 assertEquals("SAL-00000001", InvoiceNumberService.assign(
-                        database, "SALE_CASH", "numbered-sale-1"));
+                        firstDatabase, "SALE_CASH", "numbered-sale-1"));
                 assertEquals("SAL-00000002", InvoiceNumberService.assign(
-                        database, "SALE_CREDIT", "numbered-sale-2"));
+                        firstDatabase, "SALE_CREDIT", "numbered-sale-2"));
                 assertEquals("PUR-00000001", InvoiceNumberService.assign(
-                        database, "PURCHASE", "numbered-purchase-1"));
+                        firstDatabase, "PURCHASE", "numbered-purchase-1"));
             });
         } finally {
-            database.close();
+            firstDatabase.close();
         }
 
-        database = openDatabase();
+        AppDatabase reopenedDatabase = openDatabase();
         try {
             assertEquals("SAL-00000001",
-                    InvoiceNumberService.getNumber(database, "numbered-sale-1"));
-            database.runInTransaction(() -> assertEquals("SAL-00000003",
-                    InvoiceNumberService.assign(database, "SALE_CASH", "numbered-sale-3")));
+                    InvoiceNumberService.getNumber(reopenedDatabase, "numbered-sale-1"));
+            reopenedDatabase.runInTransaction(() -> assertEquals("SAL-00000003",
+                    InvoiceNumberService.assign(
+                            reopenedDatabase, "SALE_CASH", "numbered-sale-3")));
         } finally {
-            database.close();
+            reopenedDatabase.close();
         }
     }
 
