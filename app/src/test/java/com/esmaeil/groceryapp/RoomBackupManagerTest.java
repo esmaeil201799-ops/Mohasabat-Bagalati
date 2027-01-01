@@ -46,7 +46,7 @@ public class RoomBackupManagerTest {
                 RoomBackupManager.restore(context, active, candidate);
         try {
             assertEquals("before", restored.database.erpDao().getSetting("backup.test"));
-            assertEquals(14, candidate.databaseVersion);
+            assertEquals(15, candidate.databaseVersion);
             assertEquals(true, restored.preservedDatabase.isFile());
         } finally {
             restored.database.close();
@@ -193,15 +193,15 @@ public class RoomBackupManagerTest {
         JSONObject manifest = new JSONObject();
         manifest.put("formatVersion", 1);
         manifest.put("applicationId", BuildConfig.APPLICATION_ID);
-        manifest.put("databaseVersion", 14);
-        manifest.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+        manifest.put("databaseVersion", 15);
+        manifest.put("databaseIdentityHash", "0123456789abcdef0123456789abcdef");
         manifest.put("createdAt", 1L);
         manifest.put("createdAtUtc", "2026-12-31T00:00:00Z");
         manifest.put("appVersion", "2.1.0");
         manifest.put("journalDebitTotal", 0L);
         manifest.put("journalCreditTotal", 0L);
         JSONObject counts = new JSONObject();
-        for (String table : Arrays.asList("accounts", "journal_entries", "journal_lines", "inventory_items", "units", "stock_movements", "unit_conversions", "business_partners", "invoices", "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses", "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts", "legacy_archive", "item_barcodes", "return_reversals", "outbox_events")) {
+        for (String table : Arrays.asList("accounts", "journal_entries", "journal_lines", "inventory_items", "units", "stock_movements", "unit_conversions", "business_partners", "invoices", "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses", "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts", "legacy_archive", "item_barcodes", "return_reversals", "outbox_events", "posting_corrections")) {
             counts.put(table, 0L);
         }
         manifest.put("tableCounts", counts);
