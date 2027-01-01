@@ -37,7 +37,9 @@ assert 'OutboxEvent.class' in database and 'outboxDao()' in database, 'Room Outb
 assert 'MIGRATION_13_14' in database and 'CREATE TABLE IF NOT EXISTS outbox_events' in database, 'Outbox v13-to-v14 additive migration missing'
 assert 'database.runInTransaction' in sale_service, 'sales are not posted transactionally'
 assert 'import android.database.sqlite.SQLiteOpenHelper' not in java_sources
-assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources
+backup_manager = (java_root / 'com/esmaeil/groceryapp/RoomBackupManager.java').read_text(encoding='utf-8')
+assert 'import android.database.sqlite.SQLiteDatabase' not in java_sources.replace(backup_manager, ''), 'Raw SQLite access is restricted to read-only backup-file validation'
+assert 'SQLiteDatabase.OPEN_READONLY' in backup_manager and 'validateSourceDatabaseFile' in backup_manager, 'Backup source validation must remain read-only'
 webview_activity = (java_root / 'com/esmaeil/groceryapp/WebViewAccountingActivity.java').read_text(encoding='utf-8')
 assert 'WebViewAssetLoader' in webview_activity, 'WebView must serve bundled assets through WebViewAssetLoader'
 assert 'setAllowFileAccess(false)' in webview_activity, 'WebView file access must remain disabled'
