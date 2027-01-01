@@ -232,6 +232,7 @@ public final class ReturnService {
             new ExchangeRateService(database).copyInvoiceSnapshot(
                     original.invoiceId, returnInvoice.invoiceId,
                     returnInvoice.currencyCode, returnInvoice.issuedAt);
+            InvoiceNumberService.assign(database, returnInvoice.type, returnInvoice.invoiceId);
             database.erpDao().insertInvoice(returnInvoice);
             database.erpDao().insertInvoiceLines(returnLines);
             for (StockMovement movement : movements) {
