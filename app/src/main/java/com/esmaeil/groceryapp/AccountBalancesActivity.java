@@ -53,7 +53,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         content.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
-        title.setText("دفتر الأستاذ — أرصدة جميع الحسابات");
+        title.setText("ميزان المراجعة ودفتر الأستاذ — أرصدة جميع الحسابات");
         title.setTextSize(22);
         title.setTextColor(getColor(R.color.ui_primary_dark));
         title.setGravity(Gravity.RIGHT);
@@ -61,7 +61,7 @@ public final class AccountBalancesActivity extends AppCompatActivity {
         content.addView(title);
 
         TextView explanation = new TextView(this);
-        explanation.setText("الأرقام محسوبة من القيود المرحلة فقط. اضغط على أي حساب لعرض حركاته ومراجع مستنداته.");
+        explanation.setText("يعرض إجمالي المدين والدائن والفرق لكل عملة من القيود المرحلة فقط. اضغط على الحساب لفتح دفتر الأستاذ التفصيلي؛ لا تُخلط أرصدة YER وSAR.");
         explanation.setTextSize(14);
         explanation.setTextColor(getColor(R.color.ui_text_secondary));
         explanation.setPadding(0, 0, 0, dp(12));

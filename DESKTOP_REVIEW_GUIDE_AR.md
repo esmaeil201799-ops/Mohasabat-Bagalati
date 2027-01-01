@@ -51,10 +51,13 @@ git checkout feature/posting-correction-v15
 للفحص الميداني غير الإنتاجي استخدم artifact المحدد في سجل GitHub Actions:
 
 - الاسم: `Mohasabat-Bagalati-debug-apk`
-- رقم artifact: `18414163041`
-- صفحة التشغيل: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53179396592
+- **حزمة الهاتف المثبتة كخط أساس للتجربة:** `18414163041` (احتفظ بها للمقارنة الميدانية كما هي).
+- صفحة تشغيل الحزمة المثبتة: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53179396592
+- **أحدث حزمة Debug بُنيت في CI 1444:** `18418385537`، من commit `1a53df8eebbd23ddac221a8be353fb9401311c89`.
+- صفحة CI 1444: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53180352290
+- نتيجة CI 1444: 209 اختبار JVM، صفر إخفاق/أخطاء/تخطي، و84 اختباراً في `RoomPersistenceTest`.
 
-نزّل artifact من صفحة التشغيل، فك ملف ZIP، ثم ثبّت APK على هاتف اختبار أو محاكي عبر Android Studio/ADB. هذا artifact محدد للفحص فقط، وليس دليلاً على اكتمال التصحيح أو جاهزية التوقيع النهائي. لا تخلطه مع artifact أحدث ينتج من CI لاحق.
+نزّل حزمة الهاتف المثبتة من صفحة تشغيلها إذا أردت مقارنة نفس النسخة السابقة. أما الحزمة الأحدث فتُستخدم لفحص التغييرات الأخيرة على فرع التأهيل بعد مراجعة رقمها. فك ملف ZIP وثبّت APK على هاتف اختبار أو محاكي عبر Android Studio/ADB. كلتا الحزمتين Debug وليستا إصداراً إنتاجياً موقعاً؛ نجاح CI لا يثبت تجربة جهاز فعلي أو اكتمال جميع مسارات التصحيح.
 
 ## سيناريو مراجعة محاسبية آمن
 

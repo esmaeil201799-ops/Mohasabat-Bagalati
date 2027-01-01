@@ -4001,10 +4001,30 @@ public class RoomPersistenceTest {
             Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
                     Collections.singletonList(new ReturnService.ReturnLine(
                             soldLine.lineId, 2, true)), "posting-correction-return-source");
+            long stockBeforeCorrection = database.inventoryDao()
+                    .getItem("posting-correction-return-item").quantityScaled;
+            long cashBeforeCorrection = database.erpDao().getCashBalance(MoneyCurrency.YER);
+            long returnedAmountBeforeCorrection =
+                    database.erpDao().getInvoice(sale.invoiceId).returnedAmount;
+            int auditBeforeCorrection = countRows(database, "audit_events");
 
             PostingCorrectionService service = new PostingCorrectionService(database);
             Invoice reversal = service.reverseReturn(returned.invoiceId,
                     "تصحيح مرتجع مسجل بالخطأ", "posting-correction-return-key");
+            assertEquals(2_000_000L, stockBeforeCorrection);
+            assertEquals(0L, cashBeforeCorrection);
+            assertEquals(sale.total, returnedAmountBeforeCorrection);
+            assertEquals(0L, database.inventoryDao()
+                    .getItem("posting-correction-return-item").quantityScaled);
+            assertEquals(sale.total, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(0L, database.erpDao().getInvoice(sale.invoiceId).returnedAmount);
+            assertEquals(auditBeforeCorrection + 1, countRows(database, "audit_events"));
+            JournalEntry correctionEntry = database.accountDao()
+                    .getJournalEntry(reversal.journalEntryId);
+            assertTrue(correctionEntry.isPosted);
+            assertEquals("RETURN_REVERSAL", correctionEntry.sourceType);
+            assertEquals(returned.invoiceId, correctionEntry.sourceId);
+            assertBalancedJournal(database, reversal.journalEntryId);
             PostingCorrectionRecord record = database.postingCorrectionDao()
                     .findByOriginal("INVOICE", returned.invoiceId);
             assertNotNull(record);
@@ -4025,6 +4045,44 @@ public class RoomPersistenceTest {
             assertEquals(1, countRows(database, "posting_corrections"));
             assertEquals(1, countRows(database, "return_reversals"));
             assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void postingCorrectionKeepsOrdinarySaleLockedUntilAllDependenciesAreCovered() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "posting-correction-ordinary-sale-item", 2, 7, 13);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "posting-correction-ordinary-sale-item", 1)),
+                    MoneyCurrency.YER, "posting-correction-ordinary-sale");
+            long stockBefore = database.inventoryDao()
+                    .getItem("posting-correction-ordinary-sale-item").quantityScaled;
+            long cashBefore = database.erpDao().getCashBalance(MoneyCurrency.YER);
+            int invoicesBefore = countRows(database, "invoices");
+            int entriesBefore = countRows(database, "journal_entries");
+
+            boolean blocked = false;
+            try {
+                new PostingCorrectionService(database).reverseReturn(sale.invoiceId,
+                        "محاولة عكس فاتورة بيع عادية", "posting-correction-ordinary-sale-key");
+            } catch (IllegalStateException expected) {
+                blocked = true;
+            }
+
+            assertTrue("Ordinary sales stay locked until their full dependency reversal is tested",
+                    blocked);
+            assertEquals("POSTED", database.erpDao().getInvoice(sale.invoiceId).status);
+            assertEquals(stockBefore, database.inventoryDao()
+                    .getItem("posting-correction-ordinary-sale-item").quantityScaled);
+            assertEquals(cashBefore, database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(invoicesBefore, countRows(database, "invoices"));
+            assertEquals(entriesBefore, countRows(database, "journal_entries"));
+            assertEquals(0, countRows(database, "posting_corrections"));
         } finally {
             database.close();
         }
