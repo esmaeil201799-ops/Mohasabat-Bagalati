@@ -8,5 +8,12 @@ public class UiDesignContractTest {
  @Test public void identityAndPrimaryScreensAreRtl() throws Exception { Context c=ApplicationProvider.getApplicationContext(); assertEquals("محاسبة بقالتي",AppIdentity.APP_NAME); assertNotNull(c.getDrawable(R.drawable.ic_launcher)); assertRtl(c,R.layout.activity_login); assertRtl(c,R.layout.activity_main); }
  @Test public void semanticThemeResourcesAreDistinctAndComplete() { Context c=ApplicationProvider.getApplicationContext(); assertNotEquals(c.getColor(R.color.ui_background),c.getColor(R.color.ui_surface)); assertNotEquals(c.getColor(R.color.ui_text_primary),c.getColor(R.color.ui_surface)); assertNotNull(c.getDrawable(R.drawable.bg_ui_card)); assertNotNull(c.getDrawable(R.drawable.bg_ui_hero)); assertNotNull(c.getDrawable(R.drawable.bg_ui_input)); }
  @Test public void roomSchemaVersionRemainsFourteen() { assertEquals(14,AppDatabase.SCHEMA_VERSION); }
+ @Test public void cashierDirectSaleHasBarcodeScanAndEditableCartEntry() {
+  Context c=ApplicationProvider.getApplicationContext();
+  android.view.LayoutInflater inflater=android.view.LayoutInflater.from(c);
+  View screen=inflater.inflate(R.layout.activity_main,null,false);
+  assertNotNull(screen.findViewById(R.id.btnScanSaleBarcode));
+  assertNotNull(screen.findViewById(R.id.tvSaleCart));
+ }
  private static void assertRtl(Context c,int id)throws Exception { XmlResourceParser p=c.getResources().getLayout(id); try { int e; do { e=p.next(); } while(e!=XmlResourceParser.START_TAG&&e!=XmlResourceParser.END_DOCUMENT); assertEquals(View.LAYOUT_DIRECTION_RTL,p.getAttributeIntValue("http://schemas.android.com/apk/res/android","layoutDirection",-1)); } finally { p.close(); } }
 }
