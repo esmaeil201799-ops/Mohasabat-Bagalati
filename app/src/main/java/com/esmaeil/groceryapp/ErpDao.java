@@ -230,6 +230,21 @@ public interface ErpDao {
             + "AND issuedAt >= :start AND issuedAt < :end AND currencyCode = :currencyCode")
     long getSalesTotal(long start, long end, String currencyCode);
 
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'PURCHASE_RETURN' THEN -total ELSE total END), 0) "
+            + "FROM invoices WHERE status = 'POSTED' "
+            + "AND type IN ('PURCHASE', 'PURCHASE_RETURN') "
+            + "AND issuedAt >= :start AND issuedAt < :end AND currencyCode = :currencyCode")
+    long getPurchasesTotal(long start, long end, String currencyCode);
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN p.type = 'CUSTOMER' THEN jl.debit - jl.credit "
+            + "ELSE jl.credit - jl.debit END), 0) "
+            + "FROM journal_lines jl INNER JOIN journal_entries je ON je.entryId = jl.entryId "
+            + "INNER JOIN business_partners p ON p.partnerId = jl.partnerId "
+            + "INNER JOIN accounts a ON a.accountId = jl.accountId "
+            + "WHERE je.isPosted = 1 AND p.type = :partnerType "
+            + "AND CASE WHEN a.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END = :currencyCode")
+    long getPostedPartnerNetBalance(String partnerType, String currencyCode);
+
     @Query("SELECT COALESCE(SUM(amount), 0) FROM cash_movements WHERE cashBoxId = :cashBoxId")
     long getCashBoxBalance(String cashBoxId);
 
