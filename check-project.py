@@ -11,6 +11,10 @@ assert 'function importBackup(event)' in s, 'JSON backup import function missing
 assert 'function mergeBackupRecords(existing, incoming)' in s, 'safe legacy merge missing'
 for key in ('inventory', 'sales', 'expenses', 'debts', 'audit_log'):
     assert f'{key}: getData(' in s, f'{key} missing from JSON backup'
+assert 'function recordSale' not in s and 'function recordExpense' not in s, 'legacy HTML must not post financial operations'
+assert 'function addInventoryItem' not in s and 'function deleteInventoryItem' not in s, 'legacy HTML must not mutate live inventory'
+assert 'getActiveCashBox' in s and 'getShiftSummary' in s, 'Room-backed workshift bridge UI missing'
+assert 'localStorage.setItem' in s, 'owner-only legacy archive merge must remain available'
 
 java_root = root / 'app/src/main/java'
 java_sources = '\n'.join(path.read_text(encoding='utf-8') for path in java_root.rglob('*.java'))
