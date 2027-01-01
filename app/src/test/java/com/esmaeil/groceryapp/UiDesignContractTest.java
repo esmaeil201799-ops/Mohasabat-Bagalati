@@ -7,6 +7,13 @@ import org.robolectric.RobolectricTestRunner; import org.robolectric.annotation.
 public class UiDesignContractTest {
  @Test public void identityAndPrimaryScreensAreRtl() throws Exception { Context c=ApplicationProvider.getApplicationContext(); assertEquals("محاسبة بقالتي",AppIdentity.APP_NAME); assertNotNull(c.getDrawable(R.drawable.ic_launcher)); assertRtl(c,R.layout.activity_login); assertRtl(c,R.layout.activity_main); }
  @Test public void semanticThemeResourcesAreDistinctAndComplete() { Context c=ApplicationProvider.getApplicationContext(); assertNotEquals(c.getColor(R.color.ui_background),c.getColor(R.color.ui_surface)); assertNotEquals(c.getColor(R.color.ui_text_primary),c.getColor(R.color.ui_surface)); assertNotNull(c.getDrawable(R.drawable.bg_ui_card)); assertNotNull(c.getDrawable(R.drawable.bg_ui_hero)); assertNotNull(c.getDrawable(R.drawable.bg_ui_input)); }
+ @Test public void cashierDashboardDoesNotExposeAdministrativeSections() {
+  assertTrue(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.POST_SALE));
+  assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.MANAGE_INVENTORY));
+  assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.VIEW_FINANCIAL_REPORTS));
+  assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.MANAGE_ACCOUNTING));
+  assertFalse(SessionManager.isAllowed(AppUser.ROLE_CASHIER,SessionManager.Permission.MANAGE_USERS));
+ }
  @Test public void roomSchemaVersionRemainsFourteen() { assertEquals(14,AppDatabase.SCHEMA_VERSION); }
  @Test public void cashierDirectSaleHasBarcodeScanAndEditableCartEntry() {
   Context c=ApplicationProvider.getApplicationContext();
