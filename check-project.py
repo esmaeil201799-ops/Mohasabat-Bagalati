@@ -30,7 +30,7 @@ assert schema_v14['version'] == 14 and schema_v14['identityHash'] == 'd271224f31
 schema_v15_path = root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/15.json'
 assert schema_v15_path.is_file(), 'Generated Room v15 schema missing'
 schema_v15 = json.loads(schema_v15_path.read_text(encoding='utf-8'))['database']
-assert schema_v15['version'] == 15 and any(entity['tableName'] == 'posting_corrections' for entity in schema_v15['entities']), 'Room v15 correction ledger schema missing'
+assert schema_v15['version'] == 15 and schema_v15['identityHash'] == 'b86785618709c5e8bf33e7afce28775b' and any(entity['tableName'] == 'posting_corrections' for entity in schema_v15['entities']), 'Room v15 correction ledger schema/identity missing'
 schema_v13 = json.loads((root / 'app/schemas/com.esmaeil.groceryapp.AppDatabase/13.json').read_text(encoding='utf-8'))['database']
 assert schema_v13['version'] == 13 and schema_v13['identityHash'] == '6ca106831973dcbd35da41c1f93c88a2', 'Room v13 historical schema identity changed'
 assert 'OutboxEvent.class' in database and 'outboxDao()' in database, 'Room Outbox entity/DAO registration missing'
