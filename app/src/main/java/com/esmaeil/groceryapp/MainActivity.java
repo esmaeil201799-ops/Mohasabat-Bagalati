@@ -193,12 +193,13 @@ public class MainActivity extends AppCompatActivity {
         });
         // USB/Bluetooth barcode readers usually type the code and finish with Enter.
         itemSearch.setOnKeyListener((view, keyCode, event) -> {
-            if (keyCode == KeyEvent.KEYCODE_ENTER
-                    && event != null && event.getAction() == KeyEvent.ACTION_UP) {
-                String scannedCode = itemSearch.getText().toString().trim();
-                if (!scannedCode.isEmpty()) {
-                    autoAddScannedItem = true;
-                    loadItemByBarcode(scannedCode);
+            if (keyCode == KeyEvent.KEYCODE_ENTER) {
+                if (event != null && event.getAction() == KeyEvent.ACTION_UP) {
+                    String scannedCode = itemSearch.getText().toString().trim();
+                    if (!scannedCode.isEmpty()) {
+                        autoAddScannedItem = true;
+                        loadItemByBarcode(scannedCode);
+                    }
                 }
                 return true;
             }
