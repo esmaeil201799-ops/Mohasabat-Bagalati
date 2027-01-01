@@ -131,6 +131,19 @@ public class RoomBackupManagerTest {
     }
 
     @Test
+    public void acceptsAuthenticatedLegacyV14ManifestForUpgradePath() throws Exception {
+        JSONObject legacy = validManifest();
+        legacy.put("databaseVersion", BackupManifestValidator.ROOM_V14_VERSION);
+        legacy.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+        legacy.getJSONObject("tableCounts").remove("posting_corrections");
+        BackupManifestValidator.validate(legacy);
+
+        JSONObject unsupported = new JSONObject(legacy.toString());
+        unsupported.put("databaseIdentityHash", "00000000000000000000000000000000");
+        assertThrows(IOException.class, () -> BackupManifestValidator.validate(unsupported));
+    }
+
+    @Test
     public void wrongPasswordIsRejectedAndLiveDatabaseRemainsUnchanged() throws Exception {
         runOnWorker(() -> {
             Context context = RuntimeEnvironment.getApplication();
