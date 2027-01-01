@@ -153,6 +153,8 @@ public final class PartnerStatementActivity extends AppCompatActivity {
         statementText.setText("جارٍ قراءة الحركات المرحلة من دفتر الأستاذ...");
         databaseExecutor.execute(() -> {
             try {
+                if (destroyed || database == null) return;
+                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 List<PartnerStatementRow> rows =
                         database.erpDao().getPartnerStatementRows(partner.partnerId);
                 StringBuilder output = new StringBuilder();
