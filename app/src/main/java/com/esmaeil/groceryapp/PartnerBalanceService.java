@@ -47,15 +47,40 @@ public final class PartnerBalanceService {
         if (entryId == null || entryId.trim().isEmpty()) {
             throw new IllegalArgumentException("مرجع القيد مطلوب لحساب الرصيد");
         }
+        JournalEntry targetEntry = database.accountDao().getJournalEntry(entryId);
+        if (targetEntry == null || !targetEntry.isPosted || targetEntry.date == null) {
+            throw new IllegalStateException("القيد المطلوب غير موجود أو غير مرحّل");
+        }
         return calculateSnapshot(partner.type,
-                database.erpDao().getPartnerStatementRows(partnerId), entryId);
+                database.erpDao().getPartnerStatementRows(partnerId),
+                targetEntry.entryId, targetEntry.date);
     }
 
     static PartnerBalanceSnapshot calculateSnapshot(String partnerType,
                                                        List<PartnerStatementRow> rows,
                                                        String targetEntryId) {
-        if (rows == null || targetEntryId == null || targetEntryId.trim().isEmpty()) {
-            throw new IllegalArgumentException("حركات الحساب ومرجع القيد مطلوبة");
+        String targetDate = null;
+        if (rows != null) {
+            for (PartnerStatementRow row : rows) {
+                if (targetEntryId != null && targetEntryId.equals(row.entryId)) {
+                    targetDate = row.date;
+                    break;
+                }
+            }
+        }
+        if (targetDate == null) {
+            throw new IllegalStateException("تاريخ القيد غير متاح لتحديد الرصيد التاريخي");
+        }
+        return calculateSnapshot(partnerType, rows, targetEntryId, targetDate);
+    }
+
+    static PartnerBalanceSnapshot calculateSnapshot(String partnerType,
+                                                       List<PartnerStatementRow> rows,
+                                                       String targetEntryId,
+                                                       String targetDate) {
+        if (rows == null || targetEntryId == null || targetEntryId.trim().isEmpty()
+                || targetDate == null || targetDate.trim().isEmpty()) {
+            throw new IllegalArgumentException("حركات الحساب ومرجع وتاريخ القيد مطلوبة");
         }
         Map<String, Long> balances = new LinkedHashMap<>();
         Map<String, Long> previous = null;
@@ -64,11 +89,20 @@ public final class PartnerBalanceService {
         int index = 0;
         while (index < rows.size()) {
             String groupEntryId = rows.get(index).entryId;
-            if (groupEntryId == null) {
-                throw new IllegalStateException("حركة دفتر الأستاذ لا تحتوي مرجع القيد");
+            String groupDate = rows.get(index).date;
+            if (groupEntryId == null || groupDate == null) {
+                throw new IllegalStateException("حركة دفتر الأستاذ لا تحتوي مرجعاً أو تاريخاً");
             }
             int end = index + 1;
             while (end < rows.size() && groupEntryId.equals(rows.get(end).entryId)) end++;
+            int chronologicalOrder = groupDate.compareTo(targetDate);
+            if (chronologicalOrder > 0
+                    || (chronologicalOrder == 0 && groupEntryId.compareTo(targetEntryId) > 0)) {
+                previous = new LinkedHashMap<>(balances);
+                current = new LinkedHashMap<>(balances);
+                found = true;
+                break;
+            }
             boolean target = targetEntryId.equals(groupEntryId);
             if (target) previous = new LinkedHashMap<>(balances);
             for (int i = index; i < end; i++) {
@@ -90,7 +124,8 @@ public final class PartnerBalanceService {
             index = end;
         }
         if (!found) {
-            throw new IllegalStateException("القيد المطلوب غير موجود ضمن حركات الطرف المرحلة");
+            previous = new LinkedHashMap<>(balances);
+            current = new LinkedHashMap<>(balances);
         }
         ensureCurrencies(previous);
         ensureCurrencies(current);
