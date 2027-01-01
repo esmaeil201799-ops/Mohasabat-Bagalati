@@ -20,7 +20,8 @@ public final class ReturnReversalService {
 
     public Invoice reverse(String originalReturnInvoiceId, String reason,
                            String idempotencyKey) {
-        AppUser actor = SessionManager.require(database, SessionManager.Permission.POST_RETURN);
+        AppUser actor = SessionManager.require(database,
+                SessionManager.Permission.EXECUTE_POSTING_CORRECTIONS);
         if (originalReturnInvoiceId == null || originalReturnInvoiceId.trim().isEmpty()
                 || reason == null || reason.trim().isEmpty()
                 || idempotencyKey == null || idempotencyKey.trim().isEmpty()) {

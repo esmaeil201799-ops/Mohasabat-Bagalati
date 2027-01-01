@@ -4107,6 +4107,12 @@ public class RoomPersistenceTest {
                 denied = true;
             }
             assertTrue(denied);
+
+            JSONObject bridgeResponse = new JSONObject(new AccountingWebViewBridge(database, null)
+                    .reverseReturn("not-a-real-invoice", "سبب اختبار الجسر", "bridge-permission-test-key"));
+            assertFalse(bridgeResponse.getBoolean("ok"));
+            assertEquals("PERMISSION_DENIED", bridgeResponse.getString("errorCode"));
+            assertEquals(0, countRows(database, "return_reversals"));
             assertEquals(0, countRows(database, "posting_corrections"));
         } finally {
             database.close();

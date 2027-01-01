@@ -82,7 +82,7 @@ public final class AccountingWebViewBridge {
             requireText(originalReturnInvoiceId, "معرف المرتجع مطلوب", 128);
             requireText(reason, "سبب العكس مطلوب", 500);
             requireText(idempotencyKey, "مفتاح منع التكرار مطلوب", 128);
-            Invoice reversed = new ReturnReversalService(database).reverse(
+            Invoice reversed = new PostingCorrectionService(database).reverseReturn(
                     originalReturnInvoiceId.trim(), reason.trim(), idempotencyKey.trim());
             JSONObject data = new JSONObject();
             put(data, "invoiceId", reversed.invoiceId);
