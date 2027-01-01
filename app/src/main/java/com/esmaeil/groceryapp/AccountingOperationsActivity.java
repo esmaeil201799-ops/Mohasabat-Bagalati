@@ -165,8 +165,8 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         queryInput.setHint("رقم الفاتورة أو رقم الحساب أو اسم العميل/المورد");
         queryInput.setInputType(InputType.TYPE_CLASS_TEXT);
         new AlertDialog.Builder(this)
-                .setTitle("البحث عن ترحيل لمراجعته")
-                .setMessage("يمكن البحث برقم المستند أو رقم حساب الشريك أو اسمه. هذه المرحلة للمراجعة فقط ولا تنفذ إلغاءً أو تعديلاً.")
+                 .setTitle("مراجعة الترحيلات — نطاق محدود")
+                .setMessage("يمكن البحث برقم المستند أو رقم حساب الشريك أو اسمه. التنفيذ محصور حالياً في مرتجعات البيع والشراء المرحلة المؤهلة وبصلاحية المالك/المدير فقط. فواتير البيع والشراء العادية والدفعات والسندات والتسويات والأرصدة الافتتاحية وأرصدة الشركاء مقفلة؛ هذه الشاشة للمراجعة ولا تنفذ عكساً.")
                 .setView(queryInput)
                 .setNegativeButton("إغلاق", null)
                 .setPositiveButton("بحث", (dialog, which) ->
