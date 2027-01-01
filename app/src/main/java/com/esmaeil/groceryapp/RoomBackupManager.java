@@ -78,6 +78,7 @@ public final class RoomBackupManager {
             String databaseName = database.getOpenHelper().getDatabaseName();
             SupportSQLiteDatabase sqlite = database.getOpenHelper().getWritableDatabase();
             Map<String, Long> counts = tableCounts(sqlite);
+            String databaseIdentityHash = roomIdentityHash(sqlite);
             long debitTotal = scalar(sqlite,
                     "SELECT COALESCE(SUM(totalDebit), 0) FROM journal_entries");
             long creditTotal = scalar(sqlite,
@@ -101,7 +102,7 @@ public final class RoomBackupManager {
             metadata.put("formatVersion", BackupManifestValidator.FORMAT_VERSION);
             metadata.put("applicationId", BuildConfig.APPLICATION_ID);
             metadata.put("databaseVersion", AppDatabase.SCHEMA_VERSION);
-            metadata.put("databaseIdentityHash", roomIdentityHash(sqlite));
+            metadata.put("databaseIdentityHash", databaseIdentityHash);
             metadata.put("databaseSha256", databaseHash);
             metadata.put("journalDebitTotal", debitTotal);
             metadata.put("journalCreditTotal", creditTotal);
