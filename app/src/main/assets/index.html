@@ -245,7 +245,7 @@ function exportBackup() {
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
  feedback('تم تصدير أرشيف الواجهة القديمة. لم تُمس بيانات Room أو الأرشيف الأصلي.','success');
 }
-function mergeBackupRecords(existing,incoming) {
+function mergeBackupRecords(existing, incoming) {
  const merged=existing.slice(),existingCounts=Object.create(null),incomingCounts=Object.create(null);
  let added=0;
  function recordKey(record){return record&&record.id!==undefined&&record.id!==null?'id:'+String(record.id):'record:'+JSON.stringify(record);}
