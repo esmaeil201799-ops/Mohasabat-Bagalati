@@ -49,6 +49,12 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             AppDatabase opened = null;
             try {
                 opened = AppDatabase.open(getApplicationContext());
+                AppUser activeUser = SessionManager.currentUser(opened);
+                if (activeUser == null) {
+                    opened.close();
+                    runOnUiThread(this::finish);
+                    return;
+                }
                 synchronized (databaseLock) {
                     if (destroyed) {
                         opened.close();
@@ -58,11 +64,7 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || database == null) return;
-                    if (SessionManager.currentUser(database) == null) {
-                        finish();
-                        return;
-                    }
-                    configureRoleBasedActions();
+                    configureRoleBasedActions(activeUser);
                     bindOperationActions();
                     if (openPayment) {
                         findViewById(R.id.btnReceiveCustomer).post(
@@ -83,6 +85,36 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    private void configureRoleBasedActions(AppUser user) {
+        String role = user.role;
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_PURCHASE),
+                R.id.btnPostPurchase);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.MANAGE_ACCOUNTING)
+                        || SessionManager.isAllowed(role, SessionManager.Permission.MANAGE_PARTNERS),
+                R.id.btnOpeningBalances);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.RECEIVE_PAYMENT),
+                R.id.btnReceiveCustomer, R.id.btnSettleCreditInvoiceCash);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.PAY_SUPPLIER),
+                R.id.btnPaySupplier);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_EXPENSE),
+                R.id.btnPostExpense);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_RETURN),
+                R.id.btnPostReturn);
+        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_WITHDRAWAL),
+                R.id.btnOwnerWithdrawal);
+        setActionVisibility(SessionManager.isAllowed(role,
+                        SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT),
+                R.id.btnSettlementDiscountAdmin);
+    }
+
+    private void setActionVisibility(boolean visible, int... viewIds) {
+        for (int viewId : viewIds) {
+            android.view.View view = findViewById(viewId);
+            if (view != null) view.setVisibility(visible ? android.view.View.VISIBLE
+                    : android.view.View.GONE);
+        }
     }
 
     private void bindOperationActions() {
