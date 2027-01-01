@@ -4056,6 +4056,67 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void postingCorrectionRollsBackReturnReversalWhenCorrectionAuditInsertFails() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "posting-correction-atomic-item", 2, 7, 13);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "posting-correction-atomic-item", 2)),
+                    MoneyCurrency.YER, "posting-correction-atomic-sale");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 2, true)), "posting-correction-atomic-return");
+
+            int invoicesBefore = countRows(database, "invoices");
+            int entriesBefore = countRows(database, "journal_entries");
+            int linesBefore = countRows(database, "journal_lines");
+            int stockBefore = countRows(database, "stock_movements");
+            int cashBefore = countRows(database, "cash_movements");
+            int auditBefore = countRows(database, "audit_events");
+            int outboxBefore = countRows(database, "outbox_events");
+            long cashBalanceBefore = database.erpDao().getCashBalance(MoneyCurrency.YER);
+            long stockQuantityBefore = database.inventoryDao()
+                    .getItem("posting-correction-atomic-item").quantityScaled;
+            long returnedAmountBefore = database.erpDao().getInvoice(sale.invoiceId).returnedAmount;
+
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "CREATE TRIGGER fail_posting_correction_insert "
+                            + "BEFORE INSERT ON posting_corrections "
+                            + "BEGIN SELECT RAISE(ABORT, 'forced correction audit failure'); END");
+
+            boolean failed = false;
+            try {
+                new PostingCorrectionService(database).reverseReturn(returned.invoiceId,
+                        "اختبار التراجع الذري", "posting-correction-atomic-key");
+            } catch (RuntimeException expected) {
+                failed = true;
+            }
+            assertTrue("A forced correction-ledger failure must abort the operation", failed);
+
+            assertEquals(invoicesBefore, countRows(database, "invoices"));
+            assertEquals(entriesBefore, countRows(database, "journal_entries"));
+            assertEquals(linesBefore, countRows(database, "journal_lines"));
+            assertEquals(stockBefore, countRows(database, "stock_movements"));
+            assertEquals(cashBefore, countRows(database, "cash_movements"));
+            assertEquals(auditBefore, countRows(database, "audit_events"));
+            assertEquals(outboxBefore, countRows(database, "outbox_events"));
+            assertEquals(0, countRows(database, "return_reversals"));
+            assertEquals(0, countRows(database, "posting_corrections"));
+            assertEquals(cashBalanceBefore,
+                    database.erpDao().getCashBalance(MoneyCurrency.YER));
+            assertEquals(stockQuantityBefore, database.inventoryDao()
+                    .getItem("posting-correction-atomic-item").quantityScaled);
+            assertEquals(returnedAmountBefore,
+                    database.erpDao().getInvoice(sale.invoiceId).returnedAmount);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void returnReversalRestoresStockCashReceivableAndPostsBalancedInverseJournal() {
         AppDatabase database = openDatabase();
         try {
