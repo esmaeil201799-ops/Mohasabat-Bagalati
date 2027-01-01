@@ -25,14 +25,33 @@ public final class CustomerCreditLimitService {
                 || !BusinessPartner.TYPE_CUSTOMER.equals(partner.type)) {
             throw new IllegalArgumentException("اختر عميلاً نشطاً");
         }
-        database.erpDao().putSetting(key(partnerId, currencyCode), Long.toString(limit));
+        database.runInTransaction(() -> {
+            database.erpDao().putSetting(key(partnerId, currencyCode), Long.toString(limit));
+            insertAudit(actor, partnerId, currencyCode, Long.toString(limit));
+        });
+    }
+
+    public void clearLimit(String partnerId, String currencyCode) {
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_PARTNERS);
+        MoneyCurrency.requireSupported(currencyCode);
+        BusinessPartner partner = database.erpDao().getPartner(partnerId);
+        if (partner == null || !BusinessPartner.TYPE_CUSTOMER.equals(partner.type)) {
+            throw new IllegalArgumentException("العميل غير موجود");
+        }
+        database.runInTransaction(() -> {
+            database.erpDao().deleteSetting(key(partnerId, currencyCode));
+            insertAudit(actor, partnerId, currencyCode, "UNLIMITED");
+        });
+    }
+
+    private void insertAudit(AppUser actor, String partnerId, String currencyCode, String value) {
         AuditEvent event = new AuditEvent();
         event.eventId = java.util.UUID.randomUUID().toString();
         event.userId = actor.userId;
         event.action = "UPDATE_CUSTOMER_CREDIT_LIMIT";
         event.entityType = "BUSINESS_PARTNER";
         event.entityId = partnerId;
-        event.details = "currency=" + currencyCode + ";limit=" + limit;
+        event.details = "currency=" + currencyCode + ";limit=" + value;
         event.createdAt = System.currentTimeMillis();
         database.erpDao().insertAuditEvent(event);
     }
