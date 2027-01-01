@@ -27,6 +27,11 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
     private AppDatabase database;
     private String selectedPartnerId;
 
+    private final Object databaseLock = new Object();
+    private AppDatabase database;
+    private String selectedPartnerId;
+    private boolean destroyed;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -35,13 +40,52 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
             return;
         }
         setContentView(R.layout.activity_accounting_operations);
-        database = AppDatabase.open(getApplicationContext());
         selectedPartnerId = getIntent().getStringExtra("partnerId");
-        if (getIntent().getBooleanExtra("openPayment", false)) {
-            boolean receipt = BusinessPartner.TYPE_CUSTOMER.equals(
-                    getIntent().getStringExtra("partnerType"));
-            findViewById(R.id.btnReceiveCustomer).post(() -> showInvoicePicker(receipt));
-        }
+        boolean openPayment = getIntent().getBooleanExtra("openPayment", false);
+        boolean receipt = BusinessPartner.TYPE_CUSTOMER.equals(
+                getIntent().getStringExtra("partnerType"));
+
+        databaseExecutor.execute(() -> {
+            AppDatabase opened = null;
+            try {
+                opened = AppDatabase.open(getApplicationContext());
+                synchronized (databaseLock) {
+                    if (destroyed) {
+                        opened.close();
+                        return;
+                    }
+                    database = opened;
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || database == null) return;
+                    if (SessionManager.currentUser(database) == null) {
+                        finish();
+                        return;
+                    }
+                    configureRoleBasedActions();
+                    bindOperationActions();
+                    if (openPayment) {
+                        findViewById(R.id.btnReceiveCustomer).post(
+                                () -> showInvoicePicker(receipt));
+                    }
+                });
+            } catch (RuntimeException exception) {
+                if (opened != null) {
+                    try { opened.close(); } catch (RuntimeException ignored) { }
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this,
+                                "تعذر فتح قاعدة البيانات المحلية؛ لم تُحذف أي بيانات",
+                                Toast.LENGTH_LONG).show();
+                        finish();
+                    }
+                });
+            }
+        });
+    }
+
+    private void bindOperationActions() {
         findViewById(R.id.btnPostPurchase).setOnClickListener(v -> showPurchaseForm());
         findViewById(R.id.btnReceiveCustomer).setOnClickListener(v -> showInvoicePicker(true));
         findViewById(R.id.btnPaySupplier).setOnClickListener(v -> showInvoicePicker(false));
@@ -54,42 +98,20 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 .setOnClickListener(v -> showSettlementDiscountAdmin());
         findViewById(R.id.btnSettleCreditInvoiceCash)
                 .setOnClickListener(v -> showCreditInvoiceCashSettlementPicker());
-        configureRoleBasedActions();
     }
 
-    private void configureRoleBasedActions() {
-        AppUser user = SessionManager.currentUser(database);
-        if (user == null) {
-            finish();
-            return;
+    @Override
+    protected void onDestroy() {
+        synchronized (databaseLock) {
+            destroyed = true;
+            if (database != null) {
+                AppDatabase databaseToClose = database;
+                database = null;
+                databaseExecutor.execute(databaseToClose::close);
+            }
         }
-        String role = user.role;
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_PURCHASE),
-                R.id.btnPostPurchase);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.MANAGE_ACCOUNTING)
-                        || SessionManager.isAllowed(role, SessionManager.Permission.MANAGE_PARTNERS),
-                R.id.btnOpeningBalances);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.RECEIVE_PAYMENT),
-                R.id.btnReceiveCustomer, R.id.btnSettleCreditInvoiceCash);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.PAY_SUPPLIER),
-                R.id.btnPaySupplier);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_EXPENSE),
-                R.id.btnPostExpense);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_RETURN),
-                R.id.btnPostReturn);
-        setActionVisibility(SessionManager.isAllowed(role, SessionManager.Permission.POST_WITHDRAWAL),
-                R.id.btnOwnerWithdrawal);
-        setActionVisibility(SessionManager.isAllowed(role,
-                        SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT),
-                R.id.btnSettlementDiscountAdmin);
-    }
-
-    private void setActionVisibility(boolean visible, int... viewIds) {
-        for (int viewId : viewIds) {
-            android.view.View view = findViewById(viewId);
-            if (view != null) view.setVisibility(visible ? android.view.View.VISIBLE
-                    : android.view.View.GONE);
-        }
+        databaseExecutor.shutdown();
+        super.onDestroy();
     }
 
     private void showSettlementDiscountAdmin() {
