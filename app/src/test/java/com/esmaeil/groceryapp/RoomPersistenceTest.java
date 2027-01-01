@@ -394,6 +394,7 @@ public class RoomPersistenceTest {
                     + causeDetails, error);
         }
         assertEquals(14, candidate.databaseVersion);
+        assertEquals(Long.valueOf(0L), candidate.tableCounts.get("posting_corrections"));
         RoomBackupManager.RestoreResult restored = RoomBackupManager.restore(context, active, candidate);
         try {
             assertEquals(15, restored.database.getOpenHelper().getWritableDatabase().getVersion());
