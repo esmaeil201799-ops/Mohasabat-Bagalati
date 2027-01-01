@@ -189,7 +189,7 @@ public final class WorkShiftService {
     public WorkShift closeShift(String shiftId, long actualCash,
                                 String idempotencyKey, String fingerprint) {
         requireDatabase();
-        SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
         if (shiftId == null || shiftId.trim().isEmpty() || actualCash < 0) {
             throw new IllegalArgumentException("الوردية والرصيد الفعلي مطلوبان");
         }
