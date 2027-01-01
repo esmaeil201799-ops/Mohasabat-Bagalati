@@ -4089,7 +4089,7 @@ public class RoomPersistenceTest {
     }
 
     @Test
-    public void accountantCannotExecutePostingCorrectionEvenThoughReviewIsAllowed() {
+    public void accountantCannotExecutePostingCorrectionEvenThoughReviewIsAllowed() throws Exception {
         AppDatabase database = openDatabase();
         try {
             AppUser accountant = new AppUser();
