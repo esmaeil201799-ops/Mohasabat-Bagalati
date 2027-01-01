@@ -4018,7 +4018,7 @@ public class RoomPersistenceTest {
                     .getItem("posting-correction-return-item").quantityScaled);
             assertEquals(sale.total, database.erpDao().getCashBalance(MoneyCurrency.YER));
             assertEquals(0L, database.erpDao().getInvoice(sale.invoiceId).returnedAmount);
-            assertEquals(auditBeforeCorrection + 1, countRows(database, "audit_events"));
+            assertEquals(auditBeforeCorrection + 2, countRows(database, "audit_events"));
             JournalEntry correctionEntry = database.accountDao()
                     .getJournalEntry(reversal.journalEntryId);
             assertTrue(correctionEntry.isPosted);
