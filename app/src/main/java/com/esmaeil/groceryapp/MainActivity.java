@@ -226,6 +226,8 @@ public class MainActivity extends AppCompatActivity {
                 view -> showPartnerTypePicker());
         findViewById(R.id.btnPartnerStatements).setOnClickListener(view ->
                 startActivity(new Intent(this, PartnerStatementActivity.class)));
+        findViewById(R.id.btnPartnerAging).setOnClickListener(view ->
+                startActivity(new Intent(this, PartnerAgingActivity.class)));
         findViewById(R.id.btnAccountBalances).setOnClickListener(view ->
                 startActivity(new Intent(this, AccountBalancesActivity.class)));
         findViewById(R.id.btnItemMovementReport).setOnClickListener(view ->
@@ -358,7 +360,7 @@ public class MainActivity extends AppCompatActivity {
         setDashboardVisibility(canInventory, R.id.btnManageInventory);
         setDashboardVisibility(canPartners, R.id.btnManagePartners);
         setDashboardVisibility(canOps, R.id.btnAccountingOperations);
-        setDashboardVisibility(canReports, R.id.btnPartnerStatements, R.id.btnAccountBalances,
+        setDashboardVisibility(canReports, R.id.btnPartnerStatements, R.id.btnPartnerAging, R.id.btnAccountBalances,
                 R.id.btnItemMovementReport, R.id.btnPrintStatement, R.id.tvLedgers);
         setDashboardVisibility(canAccounting, R.id.btnExchangeRates,
                 R.id.btnScheduleAccountingClose, R.id.btnCloseAccountingPeriod);
