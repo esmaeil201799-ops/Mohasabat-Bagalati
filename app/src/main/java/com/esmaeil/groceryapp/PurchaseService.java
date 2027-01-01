@@ -164,6 +164,7 @@ public final class PurchaseService {
             invoice.status = "POSTED";
             new ExchangeRateService(database).snapshotInvoice(
                     invoice.invoiceId, invoice.currencyCode, invoice.issuedAt);
+            InvoiceNumberService.assign(database, invoice.type, invoice.invoiceId);
             database.erpDao().insertInvoice(invoice);
             database.erpDao().insertInvoiceLines(invoiceLines);
             for (StockMovement movement : movements) {
