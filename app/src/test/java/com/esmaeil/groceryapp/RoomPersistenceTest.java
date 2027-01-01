@@ -1530,6 +1530,59 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void receiptAndSupplierPaymentSnapshotsShowBalancesBeforeAndAfterVoucher() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            new CashOpeningService(database).postOpeningCash(
+                    2_000, MoneyCurrency.YER, "voucher-snapshot-opening-cash");
+
+            BusinessPartner customer = createPartner(database,
+                    "voucher-snapshot-customer", BusinessPartner.TYPE_CUSTOMER);
+            insertInventoryItem(database, "voucher-snapshot-sale-item", 5, 20, 100);
+            Invoice sale = new SaleService(database).postSale(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "voucher-snapshot-sale-item", 2)),
+                    0, customer.name, MoneyCurrency.YER, "voucher-snapshot-sale");
+            PartnerBalanceSnapshot saleSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, sale.journalEntryId);
+            assertEquals(Long.valueOf(0L), saleSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(200L), saleSnapshot.current.get(MoneyCurrency.YER));
+
+            Payment receipt = new PaymentService(database).postCustomerReceipt(
+                    sale.invoiceId, 50, "voucher-snapshot-receipt");
+            PartnerBalanceSnapshot receiptSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, receipt.journalEntryId);
+            assertEquals(Long.valueOf(200L), receiptSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(150L), receiptSnapshot.current.get(MoneyCurrency.YER));
+
+            BusinessPartner supplier = createPartner(database,
+                    "voucher-snapshot-supplier", BusinessPartner.TYPE_SUPPLIER);
+            insertInventoryItem(database, "voucher-snapshot-purchase-item", 0, 0, 100);
+            Invoice purchase = new PurchaseService(database).postPurchase(
+                    supplier.partnerId,
+                    Collections.singletonList(new PurchaseService.PurchaseLine(
+                            "voucher-snapshot-purchase-item", 2)),
+                    0, 0, MoneyCurrency.YER, "voucher-snapshot-purchase");
+            PartnerBalanceSnapshot purchaseSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(supplier.partnerId, purchase.journalEntryId);
+            assertEquals(Long.valueOf(0L), purchaseSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(200L), purchaseSnapshot.current.get(MoneyCurrency.YER));
+
+            Payment supplierPayment = new PaymentService(database).postSupplierPayment(
+                    purchase.invoiceId, 50, "voucher-snapshot-supplier-payment");
+            PartnerBalanceSnapshot paymentSnapshot = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(supplier.partnerId, supplierPayment.journalEntryId);
+            assertEquals(Long.valueOf(200L), paymentSnapshot.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(150L), paymentSnapshot.current.get(MoneyCurrency.YER));
+            assertBalancedJournal(database, receipt.journalEntryId);
+            assertBalancedJournal(database, supplierPayment.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void unitConversionHistoryIsAppendOnlyAndRollsBackWithFailedUpdate() {
         AppDatabase database = openDatabase();
         try {
