@@ -260,7 +260,6 @@ public class MainActivity extends AppCompatActivity {
                     }
                     progress.dismiss();
                     configureRoleBasedDashboard(currentUser);
-                    configureRoleBasedDashboard(currentUser);
                     Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
                     Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
                     if (!canManageAccounting) {
