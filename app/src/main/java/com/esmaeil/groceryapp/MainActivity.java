@@ -63,6 +63,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView cashCollections;
     private TextView todaySales;
     private TextView netProfit;
+    private TextView todayPurchases;
+    private TextView partnerBalances;
     private TextView stockAlerts;
     private TextView accountingCloseStatus;
     private TextView saleCartSummary;
@@ -99,6 +101,8 @@ public class MainActivity extends AppCompatActivity {
         cashCollections = findViewById(R.id.tvCashBalance);
         todaySales = findViewById(R.id.tvTodaySales);
         netProfit = findViewById(R.id.tvNetProfit);
+        todayPurchases = findViewById(R.id.tvTodayPurchases);
+        partnerBalances = findViewById(R.id.tvPartnerBalances);
         stockAlerts = findViewById(R.id.tvStockAlerts);
         stockAlerts.setOnClickListener(view -> showLowStockItems());
         TextView expiryAlerts = findViewById(R.id.tvExpiryAlerts);
@@ -348,7 +352,8 @@ public class MainActivity extends AppCompatActivity {
         boolean canWorkShift = SessionManager.isAllowed(user.role,
                 SessionManager.Permission.MANAGE_WORK_SHIFT);
         setDashboardVisibility(canAccounting || canWorkShift, R.id.btnOpenWebAccounting);
-        setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales, R.id.tvNetProfit);
+        setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales,
+                R.id.tvNetProfit, R.id.tvTodayPurchases, R.id.tvPartnerBalances);
         setDashboardVisibility(canAccounting, R.id.tvAccountingCloseStatus);
         setDashboardVisibility(canInventory || canSell,
                 R.id.tvStockAlerts, R.id.tvExpiryAlerts);
@@ -1209,6 +1214,12 @@ public class MainActivity extends AppCompatActivity {
                 boolean financialAccess = false;
                 long salesYer = 0;
                 long salesSar = 0;
+                long purchasesYer = 0;
+                long purchasesSar = 0;
+                long receivablesYer = 0;
+                long receivablesSar = 0;
+                long payablesYer = 0;
+                long payablesSar = 0;
                 long collectionsYer = 0;
                 long collectionsSar = 0;
                 String netIncomeYer = "0";
@@ -1221,6 +1232,18 @@ public class MainActivity extends AppCompatActivity {
                             dayStart, dayEnd, MoneyCurrency.YER);
                     salesSar = database.erpDao().getSalesTotal(
                             dayStart, dayEnd, MoneyCurrency.SAR);
+                    purchasesYer = database.erpDao().getPurchasesTotal(
+                            dayStart, dayEnd, MoneyCurrency.YER);
+                    purchasesSar = database.erpDao().getPurchasesTotal(
+                            dayStart, dayEnd, MoneyCurrency.SAR);
+                    receivablesYer = Math.max(0L, database.erpDao().getPostedPartnerNetBalance(
+                            BusinessPartner.TYPE_CUSTOMER, MoneyCurrency.YER));
+                    receivablesSar = Math.max(0L, database.erpDao().getPostedPartnerNetBalance(
+                            BusinessPartner.TYPE_CUSTOMER, MoneyCurrency.SAR));
+                    payablesYer = Math.max(0L, database.erpDao().getPostedPartnerNetBalance(
+                            BusinessPartner.TYPE_SUPPLIER, MoneyCurrency.YER));
+                    payablesSar = Math.max(0L, database.erpDao().getPostedPartnerNetBalance(
+                            BusinessPartner.TYPE_SUPPLIER, MoneyCurrency.SAR));
                     collectionsYer = database.erpDao().getCashBalance(MoneyCurrency.YER);
                     collectionsSar = database.erpDao().getCashBalance(MoneyCurrency.SAR);
                     SimpleDateFormat utcFormat = new SimpleDateFormat(
@@ -1245,6 +1268,12 @@ public class MainActivity extends AppCompatActivity {
                 final boolean canViewFinancials = financialAccess;
                 final long finalSalesYer = salesYer;
                 final long finalSalesSar = salesSar;
+                final long finalPurchasesYer = purchasesYer;
+                final long finalPurchasesSar = purchasesSar;
+                final long finalReceivablesYer = receivablesYer;
+                final long finalReceivablesSar = receivablesSar;
+                final long finalPayablesYer = payablesYer;
+                final long finalPayablesSar = payablesSar;
                 final long finalCollectionsYer = collectionsYer;
                 final long finalCollectionsSar = collectionsSar;
                 final String finalNetIncomeYer = netIncomeYer;
@@ -1258,10 +1287,18 @@ public class MainActivity extends AppCompatActivity {
                                     + "، SAR: " + finalCollectionsSar);
                             netProfit.setText("نتيجة اليوم المحاسبية — YER: "
                                     + finalNetIncomeYer + "، SAR: " + finalNetIncomeSar);
+                            todayPurchases.setText("مشتريات اليوم — YER: " + finalPurchasesYer
+                                    + "، SAR: " + finalPurchasesSar);
+                            partnerBalances.setText("ذمم العملاء — YER: " + finalReceivablesYer
+                                    + "، SAR: " + finalReceivablesSar
+                                    + " | ذمم الموردين — YER: " + finalPayablesYer
+                                    + "، SAR: " + finalPayablesSar);
                         } else {
                             todaySales.setText("مبيعات اليوم — غير متاحة لهذه الصلاحية");
                             cashCollections.setText("رصيد الصندوق — غير متاح لهذه الصلاحية");
                             netProfit.setText("نتيجة اليوم المحاسبية — غير متاحة لهذه الصلاحية");
+                            todayPurchases.setText("مشتريات اليوم — غير متاحة لهذه الصلاحية");
+                            partnerBalances.setText("ذمم العملاء والموردين — غير متاحة لهذه الصلاحية");
                         }
                         stockAlerts.setText(lowStock.isEmpty()
                                 ? "المخزون: لا توجد أصناف قاربت النفاد"
