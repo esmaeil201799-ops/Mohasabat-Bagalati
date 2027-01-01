@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 public final class PartnerStatementActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private AppDatabase database;
+    private volatile boolean destroyed;
     private final List<BusinessPartner> partners = new ArrayList<>();
     private Spinner partnerPicker;
     private TextView statementText;
@@ -32,11 +33,17 @@ public final class PartnerStatementActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
         buildScreen();
         databaseExecutor.execute(() -> {
+            AppDatabase opened = null;
             try {
-                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                opened = AppDatabase.open(getApplicationContext());
+                if (destroyed) {
+                    opened.close();
+                    return;
+                }
+                database = opened;
+                SessionManager.require(opened, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
                 List<BusinessPartner> customers = database.erpDao().getCustomers();
                 List<BusinessPartner> suppliers = database.erpDao().getSuppliers();
                 ArrayList<BusinessPartner> all = new ArrayList<>(customers);
@@ -52,12 +59,17 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                     }
                 }
                 final int initialSelection = selectedIndex;
-                runOnUiThread(() -> {
+                if (!destroyed) runOnUiThread(() -> {
+                    if (destroyed || isFinishing() || isDestroyed()) return;
                     showPartners(all);
                     if (initialSelection >= 0) partnerPicker.setSelection(initialSelection);
                 });
             } catch (RuntimeException exception) {
-                runOnUiThread(() -> {
+                if (opened != null && database != opened) {
+                    try { opened.close(); } catch (RuntimeException ignored) { }
+                }
+                if (!destroyed) runOnUiThread(() -> {
+                    if (destroyed || isFinishing() || isDestroyed()) return;
                     showMessage("تعذر فتح كشوف الحساب: " + safeMessage(exception));
                     finish();
                 });
@@ -194,10 +206,15 @@ public final class PartnerStatementActivity extends AppCompatActivity {
                     }
                 }
                 String result = output.toString();
-                runOnUiThread(() -> statementText.setText(result));
+                if (!destroyed) runOnUiThread(() -> {
+                    if (!destroyed && !isFinishing() && !isDestroyed()) statementText.setText(result);
+                });
             } catch (RuntimeException exception) {
-                runOnUiThread(() -> statementText.setText(
-                        "تعذر قراءة كشف الحساب: " + safeMessage(exception)));
+                if (!destroyed) runOnUiThread(() -> {
+                    if (!destroyed && !isFinishing() && !isDestroyed()) {
+                        statementText.setText("تعذر قراءة كشف الحساب: " + safeMessage(exception));
+                    }
+                });
             }
         });
     }
@@ -214,9 +231,12 @@ public final class PartnerStatementActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (database != null) {
-            databaseExecutor.execute(database::close);
-        }
+        destroyed = true;
+        databaseExecutor.execute(() -> {
+            if (database != null) {
+                try { database.close(); } finally { database = null; }
+            }
+        });
         databaseExecutor.shutdown();
         super.onDestroy();
     }
