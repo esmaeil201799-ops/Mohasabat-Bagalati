@@ -205,7 +205,7 @@ public final class RoomBackupManager {
                         || metadataEntry.getSize() > MAX_METADATA_BYTES) {
                     throw new IOException("محتويات الأرشيف غير مكتملة أو غير صالحة");
                 }
-                metadata = readMetadata(zip.getInputStream(metadataEntry));
+                metadata = readMetadata(zip.getInputStream(metadataEntry), metadataEntry.getSize());
                 String tempName = "restore-" + UUID.randomUUID() + ".db";
                 databaseFile = context.getDatabasePath(tempName);
                 long copiedDatabaseBytes;
@@ -488,9 +488,12 @@ public final class RoomBackupManager {
         }
     }
 
-    private static JSONObject readMetadata(InputStream input) throws IOException {
+    private static JSONObject readMetadata(InputStream input, long expectedSize) throws IOException {
         try (InputStream source = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            copy(source, output, MAX_METADATA_BYTES);
+            long actualSize = copy(source, output, MAX_METADATA_BYTES);
+            if (actualSize != expectedSize) {
+                throw new IOException("حجم البيانات الوصفية المقروءة لا يطابق حجم ZIP المعلن");
+            }
             byte[] bytes = output.toByteArray();
             int offset = bytes.length >= 3 && (bytes[0] & 0xff) == 0xef
                     && (bytes[1] & 0xff) == 0xbb && (bytes[2] & 0xff) == 0xbf ? 3 : 0;
