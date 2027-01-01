@@ -91,9 +91,20 @@ public final class SourceDocumentActivity extends AppCompatActivity {
             if (sourceType == null || sourceId == null || sourceId.trim().isEmpty()) {
                 throw new IllegalArgumentException("مرجع المستند غير صالح");
             }
-            JournalEntry entry = database.accountDao()
-                    .getPostedJournalEntryByReference(sourceType, sourceId);
-            if (entry == null) throw new IllegalStateException("لم يُعثر على قيد مرحّل مطابق لهذا المرجع");
+            Invoice invoice = database.erpDao().getInvoice(sourceId);
+            Payment payment = database.erpDao().getPayment(sourceId);
+            JournalEntry entry = null;
+            if (invoice != null && invoice.journalEntryId != null) {
+                entry = database.accountDao().getJournalEntry(invoice.journalEntryId);
+            } else if (payment != null && payment.journalEntryId != null) {
+                entry = database.accountDao().getJournalEntry(payment.journalEntryId);
+            } else {
+                entry = database.accountDao()
+                        .getPostedJournalEntryByReference(sourceType, sourceId);
+            }
+            if (entry == null || !entry.isPosted) {
+                throw new IllegalStateException("لم يُعثر على قيد مرحّل مطابق لهذا المرجع");
+            }
             StringBuilder output = new StringBuilder();
             output.append("نوع المصدر: ").append(sourceType).append('\n')
                     .append("رقم المصدر: ").append(sourceId).append('\n')
@@ -102,7 +113,6 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                     .append("إجمالي مدين: ").append(entry.totalDebit)
                     .append(" | إجمالي دائن: ").append(entry.totalCredit).append("\n")
                     .append("الحالة: مرحّل ومتوازن\n\n");
-            Invoice invoice = database.erpDao().getInvoice(sourceId);
             if (invoice != null) {
                 String humanNumber = InvoiceNumberService.getNumber(database, invoice.invoiceId);
                 output.append("رقم الفاتورة: ")
@@ -133,6 +143,23 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                             .append(" — القيمة: ").append(line.lineTotal).append('\n');
                 }
             }
+            if (payment != null) {
+                output.append("نوع السند: ")
+                        .append("IN".equals(payment.direction) ? "سند قبض"
+                                : "OUT".equals(payment.direction) ? "سند صرف / سداد" : "سند عكس")
+                        .append('\n')
+                        .append("رقم السند: ").append(payment.paymentId).append('\n')
+                        .append("العملة: ").append(MoneyCurrency.displayName(payment.currencyCode)).append('\n')
+                        .append("المبلغ: ").append(payment.amount).append('\n');
+                if (payment.discount > 0) {
+                    output.append("خصم التسوية: ").append(payment.discount).append('\n');
+                }
+                if (payment.partnerId != null) {
+                    BusinessPartner partner = database.erpDao().getPartner(payment.partnerId);
+                    output.append("العميل أو المورد: ")
+                            .append(partner == null ? payment.partnerId : partner.name).append('\n');
+                }
+            }
             output.append("\nسطور القيد:\n");
             List<JournalLine> lines = database.accountDao().getJournalLines(entry.entryId);
             for (JournalLine line : lines) {
@@ -146,6 +173,11 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                 }
                 output.append('\n');
             }
+            String balancePartnerId = invoice != null ? invoice.partnerId
+                    : payment != null ? payment.partnerId : null;
+            if (balancePartnerId != null) {
+                appendPartnerBalanceSnapshot(output, balancePartnerId, entry.entryId);
+            }
             String result = output.toString();
             if (!destroyed) runOnUiThread(() -> {
                 if (!destroyed && !isFinishing() && !isDestroyed()) content.setText(result);
@@ -158,6 +190,29 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private void appendPartnerBalanceSnapshot(StringBuilder output, String partnerId,
+                                              String journalEntryId) {
+        PartnerBalanceSnapshot snapshot = new PartnerBalanceService(database)
+                .getSnapshotAtEntry(partnerId, journalEntryId);
+        BusinessPartner partner = database.erpDao().getPartner(partnerId);
+        if (partner == null) throw new IllegalStateException("العميل أو المورد المرتبط بالمستند غير موجود");
+        output.append("\n================================\n")
+                .append("رصيد ").append(partner.name)
+                .append(" قبل الحركة وبعدها (من القيود المرحلة)\n");
+        for (String currency : new String[]{MoneyCurrency.YER, MoneyCurrency.SAR}) {
+            long previous = snapshot.previous.get(currency);
+            long current = snapshot.current.get(currency);
+            output.append(currency).append(" — الرصيد السابق: ")
+                    .append(FinancialMath.absoluteForDisplay(previous)).append(' ')
+                    .append(PartnerBalanceService.balanceLabel(partner.type, previous))
+                    .append(" | الرصيد الحالي: ")
+                    .append(FinancialMath.absoluteForDisplay(current)).append(' ')
+                    .append(PartnerBalanceService.balanceLabel(partner.type, current))
+                    .append('\n');
+        }
+        output.append("================================\n");
     }
 
     private void printCurrentDocument() {
