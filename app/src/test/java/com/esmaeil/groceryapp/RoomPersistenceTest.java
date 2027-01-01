@@ -1478,6 +1478,58 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void fullyPaidCashSalesCanLinkCustomerWithoutCreatingNewReceivable() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            BusinessPartner customer = createPartner(database,
+                    "cash-sale-linked-customer", BusinessPartner.TYPE_CUSTOMER);
+            new OpeningBalanceService(database).postPartnerBalance(
+                    customer.partnerId, OpeningBalanceService.CUSTOMER_RECEIVABLE,
+                    750, MoneyCurrency.YER, "cash-sale-linked-opening");
+            insertInventoryItem(database, "cash-sale-linked-item", 10, 20, 100);
+
+            SaleService service = new SaleService(database);
+            Invoice fullyPaid = service.postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "cash-sale-linked-item", 1)),
+                    customer.name, MoneyCurrency.YER, "cash-sale-linked-full");
+            assertEquals(customer.partnerId, fullyPaid.partnerId);
+            assertEquals("SALE_CASH", fullyPaid.type);
+            assertPartnerSaleHasNoReceivableLine(database, fullyPaid, customer.partnerId);
+            PartnerBalanceSnapshot first = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, fullyPaid.journalEntryId);
+            assertEquals(Long.valueOf(750L), first.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(750L), first.current.get(MoneyCurrency.YER));
+
+            Invoice cashTender = service.postSaleWithCashTender(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "cash-sale-linked-item", 1)),
+                    100, customer.name, MoneyCurrency.YER, "cash-sale-linked-tender");
+            assertEquals(customer.partnerId, cashTender.partnerId);
+            assertPartnerSaleHasNoReceivableLine(database, cashTender, customer.partnerId);
+            PartnerBalanceSnapshot second = new PartnerBalanceService(database)
+                    .getSnapshotAtEntry(customer.partnerId, cashTender.journalEntryId);
+            assertEquals(Long.valueOf(750L), second.previous.get(MoneyCurrency.YER));
+            assertEquals(Long.valueOf(750L), second.current.get(MoneyCurrency.YER));
+            assertBalancedJournal(database, fullyPaid.journalEntryId);
+            assertBalancedJournal(database, cashTender.journalEntryId);
+        } finally {
+            database.close();
+        }
+    }
+
+    private static void assertPartnerSaleHasNoReceivableLine(
+            AppDatabase database, Invoice invoice, String partnerId) {
+        try (Cursor cursor = database.getOpenHelper().getReadableDatabase().query(
+                "SELECT COUNT(*) FROM journal_lines WHERE entryId = ? AND partnerId = ?",
+                new String[]{invoice.journalEntryId, partnerId})) {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(0L, cursor.getLong(0));
+        }
+    }
+
+    @Test
     public void unitConversionHistoryIsAppendOnlyAndRollsBackWithFailedUpdate() {
         AppDatabase database = openDatabase();
         try {
