@@ -260,6 +260,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     progress.dismiss();
                     configureRoleBasedDashboard(currentUser);
+                    configureRoleBasedDashboard(currentUser);
                     Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
                     Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
                     if (!canManageAccounting) {
@@ -911,6 +912,67 @@ public class MainActivity extends AppCompatActivity {
     private void clearSaleLineInput() {
         quantityInput.setText("");
         itemSearch.setText("");
+    }
+
+    private void showSaleCartEditor() {
+        if (saleCart.isEmpty()) {
+            showMessage("فاتورة البيع المباشر فارغة");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("تعديل أصناف فاتورة البيع")
+                .setItems(saleCartLabels.toArray(new String[0]),
+                        (dialog, which) -> editSaleCartLine(which))
+                .setNegativeButton("إغلاق", null).show();
+    }
+
+    private void editSaleCartLine(int index) {
+        if (index < 0 || index >= saleCart.size()) return;
+        SaleService.SaleLine line = saleCart.get(index);
+        databaseExecutor.execute(() -> {
+            try {
+                InventoryItem item = database.inventoryDao().getItem(line.itemId);
+                String unitName = line.selectedUnitId == null ? "الوحدة الأساسية"
+                        : database.inventoryDao().getUnitName(line.selectedUnitId);
+                String label = (item == null ? line.itemId : item.itemName)
+                        + (unitName == null ? "" : " — " + unitName);
+                runOnUiThread(() -> {
+                    EditText quantity = new EditText(this);
+                    quantity.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                            | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                    quantity.setText(QuantityMath.fromScaled(line.quantityScaled)
+                            .stripTrailingZeros().toPlainString());
+                    new AlertDialog.Builder(this).setTitle("تعديل كمية " + label)
+                            .setView(quantity).setNegativeButton("إلغاء", null)
+                            .setNeutralButton("حذف الصنف", (d, w) -> {
+                                if (index < saleCart.size()) {
+                                    saleCart.remove(index);
+                                    saleCartLabels.remove(index);
+                                    if (saleCart.isEmpty()) saleCartCurrency = null;
+                                    refreshSaleCartSummary();
+                                }
+                            }).setPositiveButton("حفظ الكمية", (d, w) -> {
+                                try {
+                                    java.math.BigDecimal updated = parsePositiveQuantity(
+                                            quantity.getText().toString());
+                                    if (index < saleCart.size()) {
+                                        SaleService.SaleLine old = saleCart.get(index);
+                                        saleCart.set(index, new SaleService.SaleLine(
+                                                old.itemId, updated, old.selectedUnitId));
+                                        saleCartLabels.set(index, (item == null ? old.itemId
+                                                : item.itemName) + " × "
+                                                + updated.stripTrailingZeros().toPlainString()
+                                                + " " + (unitName == null ? "" : unitName));
+                                        refreshSaleCartSummary();
+                                    }
+                                } catch (RuntimeException error) {
+                                    showMessage("الكمية غير صحيحة؛ لم يتغير الصنف");
+                                }
+                            }).show();
+                });
+            } catch (RuntimeException error) {
+                showDatabaseError("تعذر تحميل بيانات الصنف لتعديل الفاتورة", error);
+            }
+        });
     }
 
     private void refreshSaleCartSummary() {
