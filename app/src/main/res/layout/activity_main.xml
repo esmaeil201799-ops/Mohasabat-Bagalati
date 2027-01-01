@@ -43,6 +43,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/tvActivitySummary"
             android:text="ملخص اليوم"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -93,6 +94,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/tvPointOfSale"
             android:text="نقطة البيع"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -107,6 +109,13 @@
             android:padding="14dp"
             android:layout_marginBottom="8dp"
             android:background="@drawable/bg_ui_input" />
+        <Button
+            android:id="@+id/btnScanSaleBarcode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مسح باركود وإضافة الصنف إلى فاتورة البيع المباشر"
+            android:backgroundTint="@color/ui_primary"
+            android:textColor="@color/ui_on_primary" />
         <EditText
             android:id="@+id/etQuantity"
             android:layout_width="match_parent"
@@ -167,6 +176,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/tvBusinessManagement"
             android:text="إدارة النشاط"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -195,6 +205,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/tvLedgers"
             android:text="الحسابات والدفاتر"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -248,6 +259,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:id="@+id/tvBackupSettings"
             android:text="النسخ الاحتياطي والإعدادات"
             android:textSize="18sp"
             android:textStyle="bold"
