@@ -93,6 +93,14 @@ public final class SourceDocumentActivity extends AppCompatActivity {
             }
             Invoice invoice = database.erpDao().getInvoice(sourceId);
             Payment payment = database.erpDao().getPayment(sourceId);
+            if (payment == null) {
+                payment = database.erpDao().getPaymentByIdempotencyKey(sourceId);
+            }
+            if ("PAYMENT_REVERSAL".equals(sourceType)) {
+                Payment reversal = database.erpDao().getPaymentByIdempotencyKey(
+                        "PAYMENT_REVERSAL:" + sourceId);
+                if (reversal != null) payment = reversal;
+            }
             JournalEntry entry = null;
             if (invoice != null && invoice.journalEntryId != null) {
                 entry = database.accountDao().getJournalEntry(invoice.journalEntryId);
