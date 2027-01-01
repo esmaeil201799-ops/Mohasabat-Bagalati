@@ -51,11 +51,12 @@ git checkout feature/posting-correction-v15
 للفحص الميداني غير الإنتاجي استخدم artifact المحدد في سجل GitHub Actions:
 
 - الاسم: `Mohasabat-Bagalati-debug-apk`
-- **حزمة الهاتف المثبتة كخط أساس للتجربة:** `18414163041` (احتفظ بها للمقارنة الميدانية كما هي).
-- صفحة تشغيل الحزمة المثبتة: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53179396592
-- **أحدث حزمة Debug بُنيت في CI 1447:** `18418043048`، من commit `9279a8ba444650d6fad9aa860141398c34507f56`.
-- صفحة CI 1447: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53181584268
-- نتيجة CI 1447: 210 اختبارات JVM، صفر إخفاق/أخطاء/تخطي، و85 اختباراً في `RoomPersistenceTest`.
+- **حزمة الفحص القديمة المطلوبة للمقارنة فقط:** `18414163041`، من commit `041eeace0eb78cef28b01d29017e2d06c7f8bade` وتشغيل CI `1433`.
+- صفحة تشغيل الحزمة الصحيحة: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53170598221
+- تنبيه جودة إلزامي: بُني APK وجرى رفعه قبل الاختبارات، لكن CI 1433 انتهى بفشل اختبار واحد هو `encryptedRoomV14BackupRestoresAndMigratesToV15WithoutLosingBalancesOrStock`؛ لذلك هذه الحزمة ليست نسخة CI مؤهلة، وتُستخدم فقط لفحص فتح التطبيق والتنقل والواجهة على هاتف اختبار مخصص، دون اعتمادها لترحيل/استعادة النسخ الاحتياطية أو ترحيل معاملات مالية فعلية.
+- **أحدث حزمة Debug من رأس الفرع الحالي بعد نجاح CI 1452:** `18418582509`، من commit `6d234ad76fc2a579252c2315e0c390f67920fd95`.
+- صفحة CI 1452: https://github.com/esmaeil201799-ops/Mohasabat-Bagalati/actions/runs/53183127077
+- نتيجة CI 1452: 210 اختبارات JVM، صفر إخفاق/أخطاء/تخطي، و85 اختباراً في `RoomPersistenceTest`، مع نجاح بناء Debug وRelease غير الموقّع والتحقق من حفظ Room v14 ومخطط Room v15.
 
 نزّل حزمة الهاتف المثبتة من صفحة تشغيلها إذا أردت مقارنة نفس النسخة السابقة. أما الحزمة الأحدث فتُستخدم لفحص التغييرات الأخيرة على فرع التأهيل بعد مراجعة رقمها. فك ملف ZIP وثبّت APK على هاتف اختبار أو محاكي عبر Android Studio/ADB. كلتا الحزمتين Debug وليستا إصداراً إنتاجياً موقعاً؛ نجاح CI لا يثبت تجربة جهاز فعلي أو اكتمال جميع مسارات التصحيح.
 
