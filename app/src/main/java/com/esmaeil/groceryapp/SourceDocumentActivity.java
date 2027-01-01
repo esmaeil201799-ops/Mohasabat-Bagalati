@@ -1,6 +1,12 @@
 package com.esmaeil.groceryapp;
 
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
+import android.text.Html;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -16,6 +22,7 @@ public final class SourceDocumentActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private AppDatabase database;
     private TextView content;
+    private WebView printWebView;
     private volatile boolean destroyed;
 
     @Override
@@ -38,6 +45,10 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         title.setTextSize(21);
         title.setTextColor(getColor(R.color.ui_primary_dark));
         column.addView(title);
+        Button printButton = new Button(this);
+        printButton.setText("طباعة المستند / حفظ PDF");
+        printButton.setOnClickListener(view -> printCurrentDocument());
+        column.addView(printButton);
         content = new TextView(this);
         content.setTextSize(15);
         content.setText("جارٍ تحميل المستند وقيوده المرحلة...");
@@ -92,7 +103,10 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                     .append("الحالة: مرحّل ومتوازن\n\n");
             Invoice invoice = database.erpDao().getInvoice(sourceId);
             if (invoice != null) {
-                output.append("الفاتورة: ").append(invoice.type).append('\n')
+                String humanNumber = InvoiceNumberService.getNumber(database, invoice.invoiceId);
+                output.append("رقم الفاتورة: ")
+                        .append(humanNumber == null ? invoice.invoiceId : humanNumber).append('\n')
+                        .append("نوع المستند: ").append(invoice.type).append('\n')
                         .append("العملة: ").append(MoneyCurrency.displayName(invoice.currencyCode)).append('\n')
                         .append("الإجمالي: ").append(invoice.total)
                         .append(" | المدفوع: ").append(invoice.paid).append('\n')
@@ -145,9 +159,43 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         }
     }
 
+    private void printCurrentDocument() {
+        if (content == null || content.getText() == null
+                || content.getText().toString().trim().isEmpty()
+                || content.getText().toString().startsWith("جارٍ")) {
+            return;
+        }
+        String escaped = Html.escapeHtml(content.getText());
+        String html = "<html><head><meta charset='utf-8'><style>"
+                + "body{font-family:sans-serif;direction:rtl;text-align:right;padding:24px;}"
+                + "pre{white-space:pre-wrap;font-size:12pt;line-height:1.7;}"
+                + "</style></head><body><h2>محاسبة بقالتي</h2><pre>"
+                + escaped + "</pre></body></html>";
+        printWebView = new WebView(this);
+        printWebView.getSettings().setJavaScriptEnabled(false);
+        printWebView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (destroyed || isFinishing() || isDestroyed()) return;
+                PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);
+                if (manager == null) return;
+                manager.print("محاسبة بقالتي - المستند",
+                        view.createPrintDocumentAdapter("محاسبة بقالتي"),
+                        new PrintAttributes.Builder()
+                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                .build());
+            }
+        });
+        printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+    }
+
     @Override
     protected void onDestroy() {
         destroyed = true;
+        if (printWebView != null) {
+            printWebView.stopLoading();
+            printWebView.destroy();
+            printWebView = null;
+        }
         databaseExecutor.execute(() -> {
             if (database != null) {
                 try { database.close(); } finally { database = null; }
