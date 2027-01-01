@@ -37,6 +37,9 @@ import java.io.OutputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -59,6 +62,7 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> saleUnitAdapter;
     private TextView cashCollections;
     private TextView todaySales;
+    private TextView netProfit;
     private TextView stockAlerts;
     private TextView accountingCloseStatus;
     private TextView saleCartSummary;
@@ -94,6 +98,7 @@ public class MainActivity extends AppCompatActivity {
         saleCartSummary.setOnClickListener(view -> showSaleCartEditor());
         cashCollections = findViewById(R.id.tvCashBalance);
         todaySales = findViewById(R.id.tvTodaySales);
+        netProfit = findViewById(R.id.tvNetProfit);
         stockAlerts = findViewById(R.id.tvStockAlerts);
         stockAlerts.setOnClickListener(view -> showLowStockItems());
         TextView expiryAlerts = findViewById(R.id.tvExpiryAlerts);
@@ -341,7 +346,7 @@ public class MainActivity extends AppCompatActivity {
         boolean canWorkShift = SessionManager.isAllowed(user.role,
                 SessionManager.Permission.MANAGE_WORK_SHIFT);
         setDashboardVisibility(canAccounting || canWorkShift, R.id.btnOpenWebAccounting);
-        setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales);
+        setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales, R.id.tvNetProfit);
         setDashboardVisibility(canAccounting, R.id.tvAccountingCloseStatus);
         setDashboardVisibility(canInventory || canSell,
                 R.id.tvStockAlerts, R.id.tvExpiryAlerts);
@@ -1204,6 +1209,8 @@ public class MainActivity extends AppCompatActivity {
                 long salesSar = 0;
                 long collectionsYer = 0;
                 long collectionsSar = 0;
+                String netIncomeYer = "0";
+                String netIncomeSar = "0";
                 try {
                     SessionManager.require(database,
                             SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
@@ -1214,6 +1221,22 @@ public class MainActivity extends AppCompatActivity {
                             dayStart, dayEnd, MoneyCurrency.SAR);
                     collectionsYer = database.erpDao().getCashBalance(MoneyCurrency.YER);
                     collectionsSar = database.erpDao().getCashBalance(MoneyCurrency.SAR);
+                    SimpleDateFormat utcFormat = new SimpleDateFormat(
+                            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT);
+                    utcFormat.setTimeZone(TimeZone.getTimeZone("UTC"));
+                    String periodStart = utcFormat.format(new Date(dayStart));
+                    String periodEnd = utcFormat.format(new Date(dayEnd));
+                    List<PostedAccountLineRow> postedLines = database.accountDao()
+                            .getPostedAccountLinesForPeriod(periodStart, periodEnd);
+                    for (FinancialStatementService.CurrencyStatements statement
+                            : FinancialStatementService.buildForPeriod(
+                                    postedLines, periodStart, periodEnd)) {
+                        if (MoneyCurrency.YER.equals(statement.currencyCode)) {
+                            netIncomeYer = statement.netIncome.toPlainString();
+                        } else if (MoneyCurrency.SAR.equals(statement.currencyCode)) {
+                            netIncomeSar = statement.netIncome.toPlainString();
+                        }
+                    }
                 } catch (SecurityException ignored) {
                     // Stock alerts are operational information and remain visible to cashiers.
                 }
@@ -1222,6 +1245,8 @@ public class MainActivity extends AppCompatActivity {
                 final long finalSalesSar = salesSar;
                 final long finalCollectionsYer = collectionsYer;
                 final long finalCollectionsSar = collectionsSar;
+                final String finalNetIncomeYer = netIncomeYer;
+                final String finalNetIncomeSar = netIncomeSar;
                 runOnUiThread(() -> {
                     if (!isFinishing()) {
                         if (canViewFinancials) {
@@ -1229,9 +1254,12 @@ public class MainActivity extends AppCompatActivity {
                                     + "، SAR: " + finalSalesSar);
                             cashCollections.setText("رصيد الصندوق — YER: " + finalCollectionsYer
                                     + "، SAR: " + finalCollectionsSar);
+                            netProfit.setText("نتيجة اليوم المحاسبية — YER: "
+                                    + finalNetIncomeYer + "، SAR: " + finalNetIncomeSar);
                         } else {
                             todaySales.setText("مبيعات اليوم — غير متاحة لهذه الصلاحية");
                             cashCollections.setText("رصيد الصندوق — غير متاح لهذه الصلاحية");
+                            netProfit.setText("نتيجة اليوم المحاسبية — غير متاحة لهذه الصلاحية");
                         }
                         stockAlerts.setText(lowStock.isEmpty()
                                 ? "المخزون: لا توجد أصناف قاربت النفاد"
