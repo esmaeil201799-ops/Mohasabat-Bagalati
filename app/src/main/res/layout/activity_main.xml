@@ -35,7 +35,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="إدارة المبيعات والمخزون والحسابات من مكان واحد"
+            android:text="العمليات اليومية وإدارة النشاط حسب صلاحيات المستخدم"
             android:textSize="14sp"
             android:textColor="@color/ui_text_secondary"
             android:gravity="center"
@@ -196,7 +196,7 @@
             android:id="@+id/btnOpenWebAccounting"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="واجهة المحاسبة التجريبية (WebView)" />
+            android:text="إدارة الوردية النقدية" />
         <Button
             android:id="@+id/btnAccountingOperations"
             android:layout_width="match_parent"
