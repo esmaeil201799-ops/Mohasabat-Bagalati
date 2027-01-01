@@ -267,6 +267,124 @@ public class RoomPersistenceTest {
         }
     }
 
+    @Test
+    public void migrationFourteenToFifteenPreservesBalancesAndStockAndEnforcesSingleCorrection() throws Exception {
+        createVersionFourteenDatabase();
+        AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
+        try {
+            SupportSQLiteDatabase raw = migrated.getOpenHelper().getWritableDatabase();
+            assertEquals(15, raw.getVersion());
+            assertEquals(1, countRows(migrated, "accounts"));
+            assertEquals(1, countRows(migrated, "inventory_items"));
+            assertEquals(1, countRows(migrated, "stock_movements"));
+            try (Cursor account = raw.query(
+                    "SELECT balance FROM accounts WHERE accountId = 'v14-customer-balance'")) {
+                assertTrue(account.moveToFirst());
+                assertEquals(245000L, account.getLong(0));
+            }
+            try (Cursor stock = raw.query(
+                    "SELECT quantityScaled FROM inventory_items WHERE itemId = 'v14-stock-item'")) {
+                assertTrue(stock.moveToFirst());
+                assertEquals(7250000L, stock.getLong(0));
+            }
+            try (Cursor movement = raw.query(
+                    "SELECT quantityChangeScaled FROM stock_movements WHERE movementId = 'v14-stock-movement'")) {
+                assertTrue(movement.moveToFirst());
+                assertEquals(1250000L, movement.getLong(0));
+            }
+
+            PostingCorrectionRecord first = new PostingCorrectionRecord();
+            first.correctionId = "v15-correction-one";
+            first.originalDocumentType = "INVOICE";
+            first.originalDocumentId = "v14-invoice-1";
+            first.idempotencyKey = "v15-correction-key-one";
+            first.reason = "تصحيح اختباري";
+            first.actorUserId = "migration-test";
+            first.createdAt = 100L;
+            migrated.postingCorrectionDao().insert(first);
+
+            PostingCorrectionRecord duplicate = new PostingCorrectionRecord();
+            duplicate.correctionId = "v15-correction-two";
+            duplicate.originalDocumentType = "INVOICE";
+            duplicate.originalDocumentId = "v14-invoice-1";
+            duplicate.idempotencyKey = "v15-correction-key-two";
+            duplicate.reason = "محاولة عكس مكرر";
+            duplicate.actorUserId = "migration-test";
+            duplicate.createdAt = 101L;
+            boolean duplicateRejected = false;
+            try {
+                migrated.postingCorrectionDao().insert(duplicate);
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                duplicateRejected = true;
+            }
+            assertTrue(duplicateRejected);
+            assertEquals(1, migrated.postingCorrectionDao()
+                    .countForOriginal("INVOICE", "v14-invoice-1"));
+        } finally {
+            migrated.close();
+        }
+    }
+
+    private void createVersionFourteenDatabase() throws IOException {
+        SQLiteOpenHelper legacyDatabase = new SQLiteOpenHelper(
+                context, MIGRATION_DATABASE, null, 14) {
+            @Override
+            public void onCreate(SQLiteDatabase database) {
+                try (InputStream schemaStream = RoomPersistenceTest.class.getClassLoader()
+                        .getResourceAsStream("com.esmaeil.groceryapp.AppDatabase/14.json")) {
+                    if (schemaStream == null) {
+                        throw new IOException("Room version 14 schema resource is missing");
+                    }
+                    ByteArrayOutputStream schemaBytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = schemaStream.read(buffer)) != -1) schemaBytes.write(buffer, 0, read);
+                    JSONObject exported = new JSONObject(new String(
+                            schemaBytes.toByteArray(), StandardCharsets.UTF_8));
+                    JSONObject schema = exported.getJSONObject("database");
+                    org.json.JSONArray entities = schema.getJSONArray("entities");
+                    for (int index = 0; index < entities.length(); index++) {
+                        JSONObject entity = entities.getJSONObject(index);
+                        database.execSQL(entity.getString("createSql").replace(
+                                "${TABLE_NAME}", entity.getString("tableName")));
+                    }
+                    for (int index = 0; index < entities.length(); index++) {
+                        org.json.JSONArray indices = entities.getJSONObject(index).optJSONArray("indices");
+                        if (indices == null) continue;
+                        for (int i = 0; i < indices.length(); i++) {
+                            JSONObject entityIndex = indices.getJSONObject(i);
+                            database.execSQL(entityIndex.getString("createSql").replace(
+                                    "${TABLE_NAME}", entities.getJSONObject(index).getString("tableName")));
+                        }
+                    }
+                    org.json.JSONArray setup = schema.getJSONArray("setupQueries");
+                    for (int index = 0; index < setup.length(); index++) {
+                        database.execSQL(setup.getString(index));
+                    }
+                    database.execSQL("INSERT INTO accounts (accountId, accountName, accountType, balance) "
+                            + "VALUES ('v14-customer-balance', 'رصيد عميل قديم', 'ASSET', 245000)");
+                    database.execSQL("INSERT INTO inventory_items "
+                            + "(itemId, itemName, quantity, quantityScaled, purchasePriceAverage, sellingPrice, minStockAlert) "
+                            + "VALUES ('v14-stock-item', 'صنف قديم', 7, 7250000, 1800, 2200, 1)");
+                    database.execSQL("INSERT INTO stock_movements "
+                            + "(movementId, itemId, referenceId, movementType, quantityChange, "
+                            + "quantityChangeScaled, costAtTheTime, currencyCode, date) "
+                            + "VALUES ('v14-stock-movement', 'v14-stock-item', 'v14-source', "
+                            + "'PURCHASE', 1, 1250000, 1800, 'YER', '2026-12-30')");
+                } catch (IOException | org.json.JSONException error) {
+                    throw new IllegalStateException("Could not create exported Room v14 schema", error);
+                }
+            }
+
+            @Override
+            public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
+                throw new IllegalStateException("Unexpected legacy v14 database upgrade");
+            }
+        };
+        legacyDatabase.getWritableDatabase();
+        legacyDatabase.close();
+    }
+
     private static OutboxEvent deliveryEvent(String eventId, long sequence) {
         OutboxEvent event = new OutboxEvent();
         event.eventId = eventId;
