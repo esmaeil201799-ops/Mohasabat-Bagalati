@@ -78,6 +78,18 @@ public interface AccountDao {
     @Query("SELECT * FROM journal_lines WHERE entryId = :entryId ORDER BY lineId")
     List<JournalLine> getJournalLines(String entryId);
 
+    @Query("SELECT * FROM journal_entries ORDER BY date DESC, entryId DESC LIMIT 500")
+    List<JournalEntry> getJournalEntriesForReview();
+
+    @Query("SELECT CASE WHEN EXISTS (SELECT 1 FROM invoices i "
+            + "INNER JOIN return_reversals rr ON rr.originalReturnInvoiceId = i.invoiceId "
+            + "WHERE i.journalEntryId = :entryId) OR EXISTS (SELECT 1 FROM invoices i "
+            + "INNER JOIN posting_corrections pc ON pc.originalDocumentId = i.invoiceId "
+            + "AND pc.originalDocumentType = 'INVOICE' "
+            + "WHERE i.journalEntryId = :entryId AND pc.status = 'REVERSED') "
+            + "THEN 1 ELSE 0 END")
+    int isJournalEntryReversed(String entryId);
+
     @Query("SELECT COUNT(*) FROM journal_entries WHERE isPosted = 0")
     int countUnpostedJournalEntries();
 

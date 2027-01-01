@@ -53,6 +53,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".AccountBalancesActivity" android:exported="false" />
+        <activity android:name=".JournalEntriesActivity" android:exported="false" />
         <activity android:name=".ItemMovementActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SourceDocumentActivity" android:exported="false" />
 
