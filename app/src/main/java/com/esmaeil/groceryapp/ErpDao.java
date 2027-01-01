@@ -191,6 +191,21 @@ public interface ErpDao {
     @Query("SELECT * FROM app_users WHERE isActive = 1 ORDER BY createdAt")
     List<AppUser> getActiveAppUsers();
 
+    /** Read-only candidates for the posting-correction review screen. */
+    @Query("SELECT i.invoiceId AS invoiceId, COALESCE(n.settingValue, i.invoiceId) AS documentNumber, "
+            + "i.type AS documentType, i.partnerId AS partnerId, COALESCE(p.name, '—') AS partnerName, "
+            + "i.currencyCode AS currencyCode, i.total AS total, i.paid AS paid, "
+            + "i.returnedAmount AS returnedAmount, i.status AS status, i.issuedAt AS issuedAt, "
+            + "i.journalEntryId AS journalEntryId "
+            + "FROM invoices i LEFT JOIN business_partners p ON p.partnerId = i.partnerId "
+            + "LEFT JOIN app_settings n ON n.settingKey = 'invoice_number:' || i.invoiceId "
+            + "WHERE (:query = '' OR i.invoiceId LIKE '%' || :query || '%' "
+            + "OR n.settingValue LIKE '%' || :query || '%' "
+            + "OR i.partnerId LIKE '%' || :query || '%' "
+            + "OR p.name LIKE '%' || :query || '%') "
+            + "ORDER BY i.issuedAt DESC, i.invoiceId DESC LIMIT 100")
+    List<PostingCorrectionCandidate> searchPostingCorrectionCandidates(String query);
+
     @Query("SELECT * FROM invoices WHERE idempotencyKey = :key LIMIT 1")
     Invoice getInvoiceByIdempotencyKey(String key);
 
