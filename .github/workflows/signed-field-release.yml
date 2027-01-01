@@ -1,9 +1,6 @@
 name: Signed Android field release
 
 on:
-  push:
-    branches:
-      - release/signed-field-rc1
   workflow_dispatch:
 
 permissions:
