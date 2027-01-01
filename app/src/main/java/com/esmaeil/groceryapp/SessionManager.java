@@ -22,7 +22,8 @@ final class SessionManager {
         MANAGE_ACCOUNTING,
         MANAGE_WORK_SHIFT,
         APPROVE_BELOW_COST_SALE,
-        REVIEW_POSTING_CORRECTIONS
+        REVIEW_POSTING_CORRECTIONS,
+        EXECUTE_POSTING_CORRECTIONS
     }
 
     private static final long SESSION_TIMEOUT_MILLIS = 10 * 60 * 1000L;

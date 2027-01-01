@@ -3988,6 +3988,74 @@ public class RoomPersistenceTest {
     }
 
     @Test
+    public void postingCorrectionReturnIsAuditedIdempotentAndRestrictedToManagers() {
+        AppDatabase database = openDatabase();
+        try {
+            establishOwner(database);
+            insertInventoryItem(database, "posting-correction-return-item", 2, 7, 13);
+            Invoice sale = new SaleService(database).postSaleFullyPaid(
+                    Collections.singletonList(new SaleService.SaleLine(
+                            "posting-correction-return-item", 2)),
+                    MoneyCurrency.YER, "posting-correction-return-sale");
+            InvoiceLine soldLine = database.erpDao().getInvoiceLines(sale.invoiceId).get(0);
+            Invoice returned = new ReturnService(database).returnSale(sale.invoiceId,
+                    Collections.singletonList(new ReturnService.ReturnLine(
+                            soldLine.lineId, 2, true)), "posting-correction-return-source");
+
+            PostingCorrectionService service = new PostingCorrectionService(database);
+            Invoice reversal = service.reverseReturn(returned.invoiceId,
+                    "تصحيح مرتجع مسجل بالخطأ", "posting-correction-return-key");
+            PostingCorrectionRecord record = database.postingCorrectionDao()
+                    .findByOriginal("INVOICE", returned.invoiceId);
+            assertNotNull(record);
+            assertEquals(PostingCorrectionRecord.STATUS_REVERSED, record.status);
+            assertEquals(reversal.invoiceId, record.reversalDocumentId);
+            assertEquals("posting-correction-return-key", record.idempotencyKey);
+            assertEquals(reversal.invoiceId, service.reverseReturn(returned.invoiceId,
+                    "تصحيح مرتجع مسجل بالخطأ", "posting-correction-return-key").invoiceId);
+
+            boolean secondKeyRejected = false;
+            try {
+                service.reverseReturn(returned.invoiceId, "سبب آخر",
+                        "posting-correction-return-second-key");
+            } catch (IllegalStateException expected) {
+                secondKeyRejected = true;
+            }
+            assertTrue(secondKeyRejected);
+            assertEquals(1, countRows(database, "posting_corrections"));
+            assertEquals(1, countRows(database, "return_reversals"));
+            assertEquals(0, database.accountDao().countUnbalancedPostedJournalEntries());
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
+    public void accountantCannotExecutePostingCorrectionEvenThoughReviewIsAllowed() {
+        AppDatabase database = openDatabase();
+        try {
+            AppUser accountant = new AppUser();
+            accountant.userId = "correction-execute-accountant";
+            accountant.username = "correction-execute-accountant";
+            accountant.role = AppUser.ROLE_ACCOUNTANT;
+            accountant.createdAt = System.currentTimeMillis();
+            database.erpDao().insertAppUser(accountant);
+            SessionManager.establish(accountant.userId);
+            boolean denied = false;
+            try {
+                new PostingCorrectionService(database).reverseReturn(
+                        "not-a-real-invoice", "سبب اختبار الصلاحية", "permission-test-key");
+            } catch (SecurityException expected) {
+                denied = true;
+            }
+            assertTrue(denied);
+            assertEquals(0, countRows(database, "posting_corrections"));
+        } finally {
+            database.close();
+        }
+    }
+
+    @Test
     public void returnReversalRestoresStockCashReceivableAndPostsBalancedInverseJournal() {
         AppDatabase database = openDatabase();
         try {
