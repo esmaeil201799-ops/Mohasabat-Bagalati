@@ -1276,10 +1276,10 @@ public class MainActivity extends AppCompatActivity {
                             .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                                 if (which >= 0 && which < items.size()) {
                                     InventoryItem item = items.get(which);
-                                    if (SessionManager.isAllowed(
-                                            SessionManager.currentUser(database).role,
+                                    AppUser actor = SessionManager.currentUser(database);
+                                    if (actor != null && SessionManager.isAllowed(actor.role,
                                             SessionManager.Permission.MANAGE_INVENTORY)) {
-                                        showItemDetails(item);
+                                        showItemActions(item);
                                     }
                                 }
                             })
