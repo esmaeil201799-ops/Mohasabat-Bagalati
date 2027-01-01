@@ -744,7 +744,16 @@ public final class RoomBackupManager {
             JSONObject counts = metadata.getJSONObject("tableCounts");
             LinkedHashMap<String, Long> values = new LinkedHashMap<>();
             for (String table : TABLES) {
-                values.put(table, counts.getLong(table));
+                // A v14 manifest predates the v15 correction-audit table.
+                // Its absence is valid only for authenticated v14 backups; all
+                // other table counts, and every v15 count, remain mandatory.
+                if ("posting_corrections".equals(table)
+                        && databaseVersion == BackupManifestValidator.ROOM_V14_VERSION
+                        && !counts.has(table)) {
+                    values.put(table, 0L);
+                } else {
+                    values.put(table, counts.getLong(table));
+                }
             }
             this.tableCounts = values;
         }
