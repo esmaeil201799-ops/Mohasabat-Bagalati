@@ -163,7 +163,7 @@ public interface ErpDao {
     @Query("SELECT * FROM business_partners WHERE partnerId = :partnerId LIMIT 1")
     BusinessPartner getPartner(String partnerId);
 
-    @Query("SELECT je.date AS date, je.description AS description, "
+    @Query("SELECT je.entryId AS entryId, je.date AS date, je.description AS description, "
             + "je.referenceType AS referenceType, je.referenceId AS referenceId, "
             + "jl.accountId AS accountId, "
             + "CASE WHEN jl.accountId LIKE '%-SAR' THEN 'SAR' ELSE 'YER' END AS currencyCode, "
