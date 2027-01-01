@@ -315,6 +315,7 @@ public class RoomPersistenceTest {
             raw.close();
         }
         metadata.put("tableCounts", counts);
+        BackupManifestValidator.validate(metadata);
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(zipFile))) {
             zip.putNextEntry(new ZipEntry("metadata.json"));
             zip.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
@@ -364,9 +365,15 @@ public class RoomPersistenceTest {
         AppDatabase active = AppDatabase.open(context, BACKUP_DATABASE);
         active.getOpenHelper().getWritableDatabase();
         active.erpDao().putSetting("backup.test", "live-before-legacy-restore");
-        RoomBackupManager.RestoreCandidate candidate = RoomBackupManager.inspectEncryptedBackup(
-                context, new ByteArrayInputStream(encryptedBackup.toByteArray()),
-                "Legacy-V14-Backup-2027".toCharArray());
+        RoomBackupManager.RestoreCandidate candidate;
+        try {
+            candidate = RoomBackupManager.inspectEncryptedBackup(context,
+                    new ByteArrayInputStream(encryptedBackup.toByteArray()),
+                    "Legacy-V14-Backup-2027".toCharArray());
+        } catch (IOException error) {
+            throw new AssertionError("Room v14 encrypted backup upgrade failed: "
+                    + error.getMessage() + "; cause=" + error.getCause(), error);
+        }
         assertEquals(14, candidate.databaseVersion);
         RoomBackupManager.RestoreResult restored = RoomBackupManager.restore(context, active, candidate);
         try {
