@@ -69,6 +69,8 @@ public class MainActivity extends AppCompatActivity {
     private ArrayAdapter<String> itemAdapter;
     private InventoryItem selectedItem;
     private boolean autoAddScannedItem;
+    private boolean settingScannedBarcode;
+    private long barcodeLookupGeneration;
     private ActivityResultLauncher<Intent> importFileLauncher;
     private ActivityResultLauncher<Intent> exportFileLauncher;
     private ActivityResultLauncher<Intent> importRoomBackupLauncher;
@@ -114,8 +116,10 @@ public class MainActivity extends AppCompatActivity {
                             if (activeBarcodeField != null) {
                                 activeBarcodeField.setText(barcodeValue.trim());
                             } else {
-                                autoAddScannedItem = true;
+                                settingScannedBarcode = true;
                                 itemSearch.setText(barcodeValue.trim());
+                                settingScannedBarcode = false;
+                                autoAddScannedItem = true;
                                 loadItemByBarcode(barcodeValue.trim());
                             }
                         }
@@ -175,6 +179,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onTextChanged(CharSequence value, int start, int before, int count) {
                 selectedItem = null;
+                if (!settingScannedBarcode) {
+                    autoAddScannedItem = false;
+                    barcodeLookupGeneration++;
+                }
                 saleUnitIds.clear();
                 saleUnitAdapter.clear();
                 loadItemSuggestions(value.toString());
@@ -2230,23 +2238,32 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadItemByBarcode(String barcodeValue) {
+        final long requestGeneration = ++barcodeLookupGeneration;
         databaseExecutor.execute(() -> {
             try {
                 InventoryItem item = database.inventoryDao().getItemByBarcode(barcodeValue);
                 runOnUiThread(() -> {
+                    if (requestGeneration != barcodeLookupGeneration) return;
                     if (item == null) {
                         selectedItem = null;
                         autoAddScannedItem = false;
                         showMessage("لا يوجد صنف نشط بهذا الباركود");
                     } else {
+                        settingScannedBarcode = true;
                         itemSearch.setText(item.itemName);
+                        settingScannedBarcode = false;
                         selectedItem = item;
                         loadSaleUnits(item);
                         itemSearch.dismissDropDown();
                     }
                 });
             } catch (RuntimeException exception) {
-                showDatabaseError("تعذر البحث عن الباركود في Room", exception);
+                runOnUiThread(() -> {
+                    if (requestGeneration == barcodeLookupGeneration) {
+                        autoAddScannedItem = false;
+                        showDatabaseError("تعذر البحث عن الباركود في Room", exception);
+                    }
+                });
             }
         });
     }
