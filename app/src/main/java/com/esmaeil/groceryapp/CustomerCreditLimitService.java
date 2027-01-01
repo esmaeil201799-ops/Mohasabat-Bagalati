@@ -90,11 +90,12 @@ public final class CustomerCreditLimitService {
         }
         existingExposure = Math.max(0L,
                 balances.containsKey(currencyCode) ? balances.get(currencyCode) : 0L);
-        long proposedExposure = FinancialMath.add(existingExposure, newDue);
-        if (proposedExposure > limit) {
+        try {
+            proposedExposure(existingExposure, newDue, limit);
+        } catch (IllegalStateException exceeded) {
             throw new IllegalStateException("تجاوز حد ائتمان العميل: المستحق الحالي "
                     + existingExposure + "، المطلوب إضافته " + newDue
-                    + "، الحد المسموح " + limit + " " + currencyCode);
+                    + "، الحد المسموح " + limit + " " + currencyCode, exceeded);
         }
     }
 
