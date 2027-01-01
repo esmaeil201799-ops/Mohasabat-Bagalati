@@ -376,8 +376,16 @@ public class RoomPersistenceTest {
                     "Legacy-V14-Backup-2027".toCharArray());
         } catch (IOException error) {
             error.printStackTrace();
+            Throwable cause = error;
+            StringBuilder causeDetails = new StringBuilder();
+            while (cause != null) {
+                if (causeDetails.length() > 0) causeDetails.append(" <- ");
+                causeDetails.append(cause.getClass().getSimpleName())
+                        .append(": ").append(cause.getMessage());
+                cause = cause.getCause();
+            }
             throw new AssertionError("Room v14 encrypted backup upgrade failed: "
-                    + error.getMessage() + "; cause=" + error.getCause(), error);
+                    + causeDetails, error);
         }
         assertEquals(14, candidate.databaseVersion);
         RoomBackupManager.RestoreResult restored = RoomBackupManager.restore(context, active, candidate);
