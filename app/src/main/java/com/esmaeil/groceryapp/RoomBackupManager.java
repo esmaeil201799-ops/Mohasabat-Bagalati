@@ -491,9 +491,21 @@ public final class RoomBackupManager {
     private static JSONObject readMetadata(InputStream input) throws IOException {
         try (InputStream source = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             copy(source, output, MAX_METADATA_BYTES);
-            return new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
-        } catch (JSONException exception) {
-            throw new IOException("بيانات النسخة الوصفية غير صالحة", exception);
+            byte[] bytes = output.toByteArray();
+            int offset = bytes.length >= 3 && (bytes[0] & 0xff) == 0xef
+                    && (bytes[1] & 0xff) == 0xbb && (bytes[2] & 0xff) == 0xbf ? 3 : 0;
+            String json = new String(bytes, offset, bytes.length - offset,
+                    StandardCharsets.UTF_8);
+            String trimmed = json.trim();
+            if (trimmed.isEmpty() || trimmed.charAt(0) != '{'
+                    || trimmed.charAt(trimmed.length() - 1) != '}') {
+                throw new IOException("بيانات النسخة الوصفية يجب أن تكون كائن JSON دون تغليف");
+            }
+            try {
+                return new JSONObject(trimmed);
+            } catch (JSONException exception) {
+                throw new IOException("بيانات النسخة الوصفية غير صالحة", exception);
+            }
         }
     }
 
