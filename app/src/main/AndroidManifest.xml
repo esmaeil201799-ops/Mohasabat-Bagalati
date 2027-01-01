@@ -47,6 +47,10 @@
             android:name=".PartnerStatementActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".PartnerAgingActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity android:name=".AccountBalancesActivity" android:exported="false" />
         <activity android:name=".ItemMovementActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
