@@ -1237,7 +1237,8 @@ public class MainActivity extends AppCompatActivity {
                                 ? "المخزون: لا توجد أصناف قاربت النفاد"
                                 : "تنبيه مخزون: " + lowStock.size()
                                 + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
-                        expiryAlerts.setText(expiring.isEmpty()
+                        TextView expiryAlertsView = findViewById(R.id.tvExpiryAlerts);
+                        expiryAlertsView.setText(expiring.isEmpty()
                                 ? "الصلاحية: لا توجد أصناف تنتهي خلال مدة التنبيه"
                                 : "تنبيه صلاحية: " + expiring.size()
                                 + " صنف تنتهي صلاحيته خلال الأيام المحددة — اضغط للمراجعة");
