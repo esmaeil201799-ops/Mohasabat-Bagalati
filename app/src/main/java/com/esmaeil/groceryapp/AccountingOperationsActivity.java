@@ -564,8 +564,27 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                             Payment payment = new PaymentService(database)
                                     .settleCreditInvoiceAsCash(invoice.invoiceId, note,
                                             "CREDIT_CASH_SETTLEMENT:" + invoice.invoiceId);
-                            runOnUiThread(() -> showMessage("تم تحصيل الفاتورة نقداً وترحيل السند "
-                                    + payment.paymentId.substring(0, 8)));
+                            AppUser documentViewer = SessionManager.currentUser(database);
+                            boolean canOpenVoucherDocument = documentViewer != null
+                                    && SessionManager.isAllowed(documentViewer.role,
+                                            SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                            String successMessage = "تم تحصيل الفاتورة نقداً وترحيل السند "
+                                    + payment.paymentId;
+                            runOnUiThread(() -> {
+                                if (canOpenVoucherDocument) {
+                                    new AlertDialog.Builder(this)
+                                            .setTitle("تم تحصيل الفاتورة نقداً")
+                                            .setMessage(successMessage)
+                                            .setPositiveButton("عرض سند القبض / الطباعة", (d, w) ->
+                                                    startActivity(new Intent(this, SourceDocumentActivity.class)
+                                                            .putExtra("sourceType", "RECEIPT")
+                                                            .putExtra("sourceId", payment.paymentId)))
+                                            .setNegativeButton("إغلاق", null)
+                                            .show();
+                                } else {
+                                    showMessage(successMessage);
+                                }
+                            });
                         } catch (RuntimeException exception) {
                             showError("تعذر تسوية الفاتورة نقداً", exception);
                         }
