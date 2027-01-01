@@ -193,9 +193,8 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                                         SessionManager.require(database,
                                                 SessionManager.Permission.MANAGE_PARTNERS);
                                         if (raw.isEmpty()) {
-                                            database.erpDao().deleteSetting(
-                                                    CustomerCreditLimitService.key(
-                                                            customers.get(selected).partnerId, currency));
+                                            new CustomerCreditLimitService(database).clearLimit(
+                                                    customers.get(selected).partnerId, currency);
                                         } else {
                                             long limit = Long.parseLong(raw);
                                             new CustomerCreditLimitService(database).setLimit(
