@@ -15,7 +15,7 @@ public final class CustomerCreditLimitService {
     }
 
     public void setLimit(String partnerId, String currencyCode, long limit) {
-        SessionManager.require(database, SessionManager.Permission.MANAGE_PARTNERS);
+        AppUser actor = SessionManager.require(database, SessionManager.Permission.MANAGE_PARTNERS);
         MoneyCurrency.requireSupported(currencyCode);
         if (partnerId == null || partnerId.trim().isEmpty() || limit < 0) {
             throw new IllegalArgumentException("العميل وحد الائتمان غير صالحين");
@@ -26,8 +26,15 @@ public final class CustomerCreditLimitService {
             throw new IllegalArgumentException("اختر عميلاً نشطاً");
         }
         database.erpDao().putSetting(key(partnerId, currencyCode), Long.toString(limit));
-        database.erpDao().insertAuditEvent(AuditEvent.create(
-                "CUSTOMER_CREDIT_LIMIT", partnerId, "تحديث حد الائتمان " + currencyCode));
+        AuditEvent event = new AuditEvent();
+        event.eventId = java.util.UUID.randomUUID().toString();
+        event.userId = actor.userId;
+        event.action = "UPDATE_CUSTOMER_CREDIT_LIMIT";
+        event.entityType = "BUSINESS_PARTNER";
+        event.entityId = partnerId;
+        event.details = "currency=" + currencyCode + ";limit=" + limit;
+        event.createdAt = System.currentTimeMillis();
+        database.erpDao().insertAuditEvent(event);
     }
 
     public Long getLimit(String partnerId, String currencyCode) {
