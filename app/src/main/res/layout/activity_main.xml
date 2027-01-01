@@ -225,6 +225,11 @@
             android:backgroundTint="@color/ui_surface_variant"
             android:textColor="@color/ui_primary_dark" />
         <Button
+            android:id="@+id/btnItemMovementReport"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تقرير حركة الأصناف ومراجع المستندات" />
+        <Button
             android:id="@+id/btnScheduleAccountingClose"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
