@@ -82,6 +82,16 @@
                 android:layout_marginStart="6dp" />
         </LinearLayout>
         <TextView
+            android:id="@+id/tvNetProfit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="نتيجة اليوم المحاسبية: جارٍ الحساب"
+            android:textColor="@color/ui_primary_dark"
+            android:textStyle="bold"
+            android:background="@color/ui_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp" />
+        <TextView
             android:id="@+id/tvStockAlerts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
