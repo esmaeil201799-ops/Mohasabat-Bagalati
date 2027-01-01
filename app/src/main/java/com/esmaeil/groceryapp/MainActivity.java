@@ -96,6 +96,8 @@ public class MainActivity extends AppCompatActivity {
         todaySales = findViewById(R.id.tvTodaySales);
         stockAlerts = findViewById(R.id.tvStockAlerts);
         stockAlerts.setOnClickListener(view -> showLowStockItems());
+        TextView expiryAlerts = findViewById(R.id.tvExpiryAlerts);
+        expiryAlerts.setOnClickListener(view -> showExpiryItems());
         accountingCloseStatus = findViewById(R.id.tvAccountingCloseStatus);
         accountingCloseStatus.setOnClickListener(view -> showAccountingPeriodScheduleDialog());
 
@@ -341,7 +343,8 @@ public class MainActivity extends AppCompatActivity {
         setDashboardVisibility(canAccounting || canWorkShift, R.id.btnOpenWebAccounting);
         setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales);
         setDashboardVisibility(canAccounting, R.id.tvAccountingCloseStatus);
-        setDashboardVisibility(canInventory || canSell, R.id.tvStockAlerts);
+        setDashboardVisibility(canInventory || canSell,
+                R.id.tvStockAlerts, R.id.tvExpiryAlerts);
         setDashboardVisibility(canReports || canInventory || canSell, R.id.tvActivitySummary);
         setDashboardVisibility(canSell, R.id.etItemSearch, R.id.etQuantity, R.id.spSaleUnit,
                 R.id.btnScanSaleBarcode, R.id.btnAddSaleLine, R.id.tvSaleCart,
@@ -1185,6 +1188,8 @@ public class MainActivity extends AppCompatActivity {
         databaseExecutor.execute(() -> {
             try {
                 List<InventoryItem> lowStock = database.inventoryDao().getLowStockItems();
+                List<InventoryItem> expiring = new ExpiryAlertService(database)
+                        .getUpcomingExpiryItems(ExpiryAlertService.epochDayUtc(System.currentTimeMillis()));
                 String closeSchedule = database.erpDao().getSetting(
                         AccountingPeriodScheduler.SETTING_KEY);
                 String closeResult = database.erpDao().getSetting(
@@ -1232,11 +1237,57 @@ public class MainActivity extends AppCompatActivity {
                                 ? "المخزون: لا توجد أصناف قاربت النفاد"
                                 : "تنبيه مخزون: " + lowStock.size()
                                 + " صنف عند حد إعادة الطلب أو أقل — اضغط للمراجعة");
+                        expiryAlerts.setText(expiring.isEmpty()
+                                ? "الصلاحية: لا توجد أصناف تنتهي خلال مدة التنبيه"
+                                : "تنبيه صلاحية: " + expiring.size()
+                                + " صنف تنتهي صلاحيته خلال الأيام المحددة — اضغط للمراجعة");
                         accountingCloseStatus.setText(closeStatus);
                     }
                 });
             } catch (RuntimeException exception) {
                 showDatabaseError("تعذر تحميل مؤشرات Room", exception);
+            }
+        });
+    }
+
+    private void showExpiryItems() {
+        databaseExecutor.execute(() -> {
+            try {
+                List<InventoryItem> items = new ExpiryAlertService(database)
+                        .getUpcomingExpiryItems(ExpiryAlertService.epochDayUtc(System.currentTimeMillis()));
+                ArrayList<String> labels = new ArrayList<>();
+                for (InventoryItem item : items) {
+                    String unit = item.baseUnitId == null ? null
+                            : database.inventoryDao().getUnitName(item.baseUnitId);
+                    labels.add(item.itemName + " — الصلاحية: " + item.expiryDate
+                            + " — المتاح: "
+                            + QuantityMath.fromScaled(item.quantityScaled)
+                                    .stripTrailingZeros().toPlainString()
+                            + (unit == null ? "" : " " + unit));
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (labels.isEmpty()) {
+                        showMessage("لا توجد أصناف تنتهي صلاحيتها خلال مدة التنبيه الحالية.");
+                        return;
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("الأصناف القريبة من انتهاء الصلاحية")
+                            .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                                if (which >= 0 && which < items.size()) {
+                                    InventoryItem item = items.get(which);
+                                    if (SessionManager.isAllowed(
+                                            SessionManager.currentUser(database).role,
+                                            SessionManager.Permission.MANAGE_INVENTORY)) {
+                                        showItemDetails(item);
+                                    }
+                                }
+                            })
+                            .setPositiveButton("إغلاق", null)
+                            .show();
+                });
+            } catch (RuntimeException exception) {
+                showDatabaseError("تعذر تحميل تنبيهات الصلاحية", exception);
             }
         });
     }
