@@ -2,6 +2,7 @@ package com.esmaeil.groceryapp;
 
 import android.content.Context;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
@@ -61,7 +62,8 @@ public final class RoomBackupManager {
             "stock_movements", "unit_conversions", "business_partners", "invoices",
             "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses",
             "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts",
-            "legacy_archive", "item_barcodes", "return_reversals", "outbox_events");
+            "legacy_archive", "item_barcodes", "return_reversals", "outbox_events",
+            "posting_corrections");
 
     private RoomBackupManager() {}
 
@@ -99,7 +101,7 @@ public final class RoomBackupManager {
             metadata.put("formatVersion", BackupManifestValidator.FORMAT_VERSION);
             metadata.put("applicationId", BuildConfig.APPLICATION_ID);
             metadata.put("databaseVersion", AppDatabase.SCHEMA_VERSION);
-            metadata.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+            metadata.put("databaseIdentityHash", roomIdentityHash(sqlite));
             metadata.put("databaseSha256", databaseHash);
             metadata.put("journalDebitTotal", debitTotal);
             metadata.put("journalCreditTotal", creditTotal);
@@ -305,10 +307,7 @@ public final class RoomBackupManager {
             throws IOException {
         try {
             BackupManifestValidator.validate(metadata);
-            if (metadata.getInt("databaseVersion") != AppDatabase.SCHEMA_VERSION) {
-                throw new IOException("إصدار قاعدة النسخة لا يطابق الإصدار المدعوم؛ "
-                        + "لم تُغيّر قاعدة التطبيق");
-            }
+            validateSourceDatabaseFile(file, metadata);
         } catch (JSONException | IllegalArgumentException exception) {
             deleteDatabaseFiles(file);
             throw new IOException("بيان النسخة ناقص أو غير متوافق؛ لم تُغيّر قاعدة التطبيق",
@@ -335,14 +334,16 @@ public final class RoomBackupManager {
     private static void validateLiveDatabase(AppDatabase database, JSONObject metadata)
             throws IOException, JSONException {
         SupportSQLiteDatabase sqlite = database.getOpenHelper().getWritableDatabase();
-        Cursor identity = sqlite.query("SELECT identity_hash FROM room_master_table WHERE id = 42");
-        try {
-            if (!identity.moveToFirst()
-                    || !BackupManifestValidator.ROOM_V14_IDENTITY_HASH.equals(identity.getString(0))) {
-                throw new IOException("هوية مخطط Room لا تطابق الإصدار 14 المعتمد");
-            }
-        } finally {
-            identity.close();
+        int sourceVersion = metadata.getInt("databaseVersion");
+        String migratedIdentity = roomIdentityHash(sqlite);
+        if (sqlite.getVersion() != AppDatabase.SCHEMA_VERSION
+                || migratedIdentity == null || migratedIdentity.trim().isEmpty()
+                || BackupManifestValidator.ROOM_V14_IDENTITY_HASH.equals(migratedIdentity)) {
+            throw new IOException("لم تكتمل ترقية نسخة Room إلى الإصدار 15");
+        }
+        if (sourceVersion == AppDatabase.SCHEMA_VERSION
+                && !metadata.getString("databaseIdentityHash").equals(migratedIdentity)) {
+            throw new IOException("هوية مخطط Room v15 لا تطابق بيان النسخة");
         }
         Cursor integrity = sqlite.query("PRAGMA integrity_check");
         try {
@@ -364,7 +365,15 @@ public final class RoomBackupManager {
         JSONObject expectedCounts = metadata.getJSONObject("tableCounts");
         Map<String, Long> actualCounts = tableCounts(sqlite);
         for (String table : TABLES) {
-            if (expectedCounts.getLong(table) != actualCounts.get(table)) {
+            if ("posting_corrections".equals(table)
+                    && metadata.getInt("databaseVersion") == BackupManifestValidator.ROOM_V14_VERSION) {
+                if (actualCounts.get(table) != 0L) {
+                    throw new IOException("جدول التصحيحات يجب أن يبدأ فارغاً عند ترقية نسخة v14");
+                }
+                continue;
+            }
+            if (expectedCounts.has(table)
+                    && expectedCounts.getLong(table) != actualCounts.get(table)) {
                 throw new IOException("عدد سجلات الجدول " + table
                         + " لا يطابق بيان النسخة");
             }
@@ -382,6 +391,42 @@ public final class RoomBackupManager {
                 || database.erpDao().getCashBalance(MoneyCurrency.SAR)
                 != metadata.getLong("cashSAR")) {
             throw new IOException("أرصدة الصندوق لا تطابق بيانات النسخة");
+        }
+    }
+
+    private static String roomIdentityHash(SupportSQLiteDatabase database) throws IOException {
+        Cursor cursor = database.query("SELECT identity_hash FROM room_master_table WHERE id = 42");
+        try {
+            if (!cursor.moveToFirst()) throw new IOException("هوية Room غير موجودة");
+            return cursor.getString(0);
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /** Check the authenticated source identity before Room is allowed to migrate it. */
+    private static void validateSourceDatabaseFile(File file, JSONObject metadata)
+            throws IOException, JSONException {
+        SQLiteDatabase source = SQLiteDatabase.openDatabase(file.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READONLY);
+        try {
+            int version;
+            try (Cursor cursor = source.rawQuery("PRAGMA user_version", null)) {
+                if (!cursor.moveToFirst()) throw new IOException("إصدار SQLite غير متاح");
+                version = cursor.getInt(0);
+            }
+            String identity;
+            try (Cursor cursor = source.rawQuery(
+                    "SELECT identity_hash FROM room_master_table WHERE id = 42", null)) {
+                if (!cursor.moveToFirst()) throw new IOException("هوية Room الأصلية غير موجودة");
+                identity = cursor.getString(0);
+            }
+            if (version != metadata.getInt("databaseVersion")
+                    || !identity.equals(metadata.getString("databaseIdentityHash"))) {
+                throw new IOException("مخطط ملف النسخة لا يطابق البيان الموثق");
+            }
+        } finally {
+            source.close();
         }
     }
 
