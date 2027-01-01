@@ -130,6 +130,58 @@ public class RoomBackupManagerTest {
         assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongIdentity));
     }
 
+    @Test
+    public void wrongPasswordIsRejectedAndLiveDatabaseRemainsUnchanged() throws Exception {
+        runOnWorker(() -> {
+            Context context = RuntimeEnvironment.getApplication();
+            context.deleteDatabase(DATABASE);
+            AppDatabase source = AppDatabase.open(context, DATABASE);
+            source.getOpenHelper().getWritableDatabase();
+            source.erpDao().putSetting("backup.test", "snapshot");
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            RoomBackupManager.createEncryptedBackup(
+                    context, source, output, PASSWORD.clone());
+
+            AppDatabase active = AppDatabase.open(context, DATABASE);
+            active.getOpenHelper().getWritableDatabase();
+            active.erpDao().putSetting("backup.test", "live-after-backup");
+            assertThrows(IOException.class, () -> RoomBackupManager.inspectEncryptedBackup(
+                    context, new ByteArrayInputStream(output.toByteArray()),
+                    "Wrong-Password-2027".toCharArray()));
+            assertEquals("live-after-backup", active.erpDao().getSetting("backup.test"));
+            active.close();
+            context.deleteDatabase(DATABASE);
+            return null;
+        });
+    }
+
+    @Test
+    public void truncatedEncryptedBackupIsRejectedWithoutChangingLiveDatabase()
+            throws Exception {
+        runOnWorker(() -> {
+            Context context = RuntimeEnvironment.getApplication();
+            context.deleteDatabase(DATABASE);
+            AppDatabase source = AppDatabase.open(context, DATABASE);
+            source.getOpenHelper().getWritableDatabase();
+            source.erpDao().putSetting("backup.test", "snapshot");
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            RoomBackupManager.createEncryptedBackup(
+                    context, source, output, PASSWORD.clone());
+
+            byte[] complete = output.toByteArray();
+            byte[] truncated = Arrays.copyOf(complete, complete.length / 2);
+            AppDatabase active = AppDatabase.open(context, DATABASE);
+            active.getOpenHelper().getWritableDatabase();
+            active.erpDao().putSetting("backup.test", "live-after-backup");
+            assertThrows(IOException.class, () -> RoomBackupManager.inspectEncryptedBackup(
+                    context, new ByteArrayInputStream(truncated), PASSWORD.clone()));
+            assertEquals("live-after-backup", active.erpDao().getSetting("backup.test"));
+            active.close();
+            context.deleteDatabase(DATABASE);
+            return null;
+        });
+    }
+
     private static void runOnWorker(Callable<Void> action) throws Exception {
         FutureTask<Void> task = new FutureTask<>(action);
         Thread worker = new Thread(task, "backup-test-worker");
