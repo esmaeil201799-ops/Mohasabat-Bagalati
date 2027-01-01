@@ -31,12 +31,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
         LegacyRecord.class,
         ItemBarcode.class,
         ReturnReversal.class,
-        OutboxEvent.class
-}, version = 14, exportSchema = true)
+        OutboxEvent.class,
+        PostingCorrectionRecord.class
+}, version = 15, exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "grocery_erp_db";
-    public static final int SCHEMA_VERSION = 14;
+    public static final int SCHEMA_VERSION = 15;
 
     public abstract AccountDao accountDao();
     public abstract InventoryDao inventoryDao();
@@ -53,7 +54,7 @@ public abstract class AppDatabase extends RoomDatabase {
                         AppDatabase.class, databaseName)
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
                         MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                        MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                        MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .addCallback(new RoomDatabase.Callback() {
                     @Override
                     public void onCreate(SupportSQLiteDatabase database) {
@@ -491,6 +492,30 @@ public abstract class AppDatabase extends RoomDatabase {
                     + "ON outbox_events(state, nextAttemptAt)");
             database.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_events_createdAt "
                     + "ON outbox_events(createdAt)");
+        }
+    };
+
+    /**
+     * Additive-only v14 -> v15 migration. Existing invoices, balances, journals,
+     * stock movements, payments and allocations remain untouched.
+     */
+    public static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS posting_corrections ("
+                    + "correctionId TEXT NOT NULL PRIMARY KEY, "
+                    + "originalDocumentType TEXT NOT NULL, originalDocumentId TEXT NOT NULL, "
+                    + "reversalDocumentType TEXT, reversalDocumentId TEXT, "
+                    + "idempotencyKey TEXT NOT NULL, reason TEXT NOT NULL, actorUserId TEXT NOT NULL, "
+                    + "status TEXT NOT NULL, blockingReason TEXT, createdAt INTEGER NOT NULL, "
+                    + "completedAt INTEGER)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_posting_corrections_originalDocumentType_originalDocumentId "
+                    + "ON posting_corrections(originalDocumentType, originalDocumentId)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_posting_corrections_idempotencyKey ON posting_corrections(idempotencyKey)");
+            database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS "
+                    + "index_posting_corrections_reversalDocumentId ON posting_corrections(reversalDocumentId)");
         }
     };
 
