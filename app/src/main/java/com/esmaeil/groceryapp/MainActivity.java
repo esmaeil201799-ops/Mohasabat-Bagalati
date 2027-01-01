@@ -295,6 +295,50 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void configureRoleBasedDashboard(AppUser user) {
+        boolean canSell = SessionManager.isAllowed(user.role, SessionManager.Permission.POST_SALE);
+        boolean canInventory = SessionManager.isAllowed(user.role, SessionManager.Permission.MANAGE_INVENTORY);
+        boolean canPartners = SessionManager.isAllowed(user.role, SessionManager.Permission.MANAGE_PARTNERS);
+        boolean canReports = SessionManager.isAllowed(user.role, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+        boolean canAccounting = SessionManager.isAllowed(user.role, SessionManager.Permission.MANAGE_ACCOUNTING);
+        boolean canUsers = SessionManager.isAllowed(user.role, SessionManager.Permission.MANAGE_USERS);
+        boolean canBackups = SessionManager.isAllowed(user.role, SessionManager.Permission.MANAGE_BACKUPS);
+        boolean canOps = canAccounting || canPartners
+                || SessionManager.isAllowed(user.role, SessionManager.Permission.POST_PURCHASE)
+                || SessionManager.isAllowed(user.role, SessionManager.Permission.RECEIVE_PAYMENT)
+                || SessionManager.isAllowed(user.role, SessionManager.Permission.PAY_SUPPLIER)
+                || SessionManager.isAllowed(user.role, SessionManager.Permission.POST_EXPENSE)
+                || SessionManager.isAllowed(user.role, SessionManager.Permission.POST_RETURN);
+
+        setDashboardVisibility(canSell, R.id.etItemSearch, R.id.etQuantity, R.id.spSaleUnit,
+                R.id.btnScanSaleBarcode, R.id.btnAddSaleLine, R.id.tvSaleCart,
+                R.id.btnSavePendingSale, R.id.btnOpenPendingSales, R.id.btnExecuteSale,
+                R.id.btnCreditSale, R.id.tvPointOfSale);
+        setDashboardVisibility(canInventory, R.id.btnManageInventory);
+        setDashboardVisibility(canPartners, R.id.btnManagePartners);
+        setDashboardVisibility(canOps, R.id.btnAccountingOperations);
+        setDashboardVisibility(canReports, R.id.btnPartnerStatements, R.id.btnAccountBalances,
+                R.id.btnPrintStatement, R.id.tvLedgers);
+        setDashboardVisibility(canAccounting, R.id.btnExchangeRates,
+                R.id.btnScheduleAccountingClose, R.id.btnCloseAccountingPeriod);
+        setDashboardVisibility(canAccounting || canInventory || canPartners,
+                R.id.btnArchiveManagement);
+        setDashboardVisibility(canUsers, R.id.btnManageUsers);
+        setDashboardVisibility(canBackups, R.id.btnRoomBackup, R.id.btnShareReport,
+                R.id.btnImportLegacy, R.id.tvBackupSettings);
+        setDashboardVisibility(canInventory || canPartners || canOps,
+                R.id.tvBusinessManagement);
+        setDashboardVisibility(canSell || canInventory || canPartners || canOps || canReports,
+                R.id.tvActivitySummary);
+    }
+
+    private void setDashboardVisibility(boolean visible, int... viewIds) {
+        for (int viewId : viewIds) {
+            View view = findViewById(viewId);
+            if (view != null) view.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void showStartupDatabaseError(RuntimeException exception) {
         String reason = exception.getMessage();
         String details = reason == null || reason.trim().isEmpty()
