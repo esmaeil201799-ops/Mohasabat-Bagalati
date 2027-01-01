@@ -1,5 +1,6 @@
 package com.esmaeil.groceryapp;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.ViewGroup;
@@ -694,12 +695,29 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                                 invoice.invoiceId, value, operationKey);
                 boolean keyCleared = clearPendingKey(
                         receipt ? "receipt" : "supplier-payment", operationKey);
+                AppUser documentViewer = SessionManager.currentUser(database);
+                boolean canOpenVoucherDocument = documentViewer != null
+                        && SessionManager.isAllowed(documentViewer.role,
+                                SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                String successMessage = (receipt ? "تم ترحيل سند القبض " : "تم ترحيل سند السداد ")
+                        + payment.paymentId + pendingKeyWarning(keyCleared)
+                        + (payment.discount > 0 ? " — خصم التسوية: " + payment.discount
+                        + " " + payment.currencyCode : "");
                 runOnUiThread(() -> {
                     dialog.dismiss();
-                    showMessage((receipt ? "تم ترحيل سند القبض " : "تم ترحيل سند السداد ")
-                            + payment.paymentId + pendingKeyWarning(keyCleared)
-                            + (payment.discount > 0 ? " — خصم التسوية: " + payment.discount
-                            + " " + payment.currencyCode : ""));
+                    if (canOpenVoucherDocument) {
+                        new AlertDialog.Builder(this)
+                                .setTitle(receipt ? "تم ترحيل سند القبض" : "تم ترحيل سند السداد")
+                                .setMessage(successMessage)
+                                .setPositiveButton("عرض السند / الطباعة", (d, which) ->
+                                        startActivity(new Intent(this, SourceDocumentActivity.class)
+                                                .putExtra("sourceType", receipt ? "RECEIPT" : "SUPPLIER_PAYMENT")
+                                                .putExtra("sourceId", payment.paymentId)))
+                                .setNegativeButton("إغلاق", null)
+                                .show();
+                    } else {
+                        showMessage(successMessage);
+                    }
                 });
             } catch (RuntimeException exception) {
                 showError("لم يُرحّل السند", exception);
