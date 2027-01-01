@@ -74,7 +74,24 @@ public class PartnerBalanceServiceTest {
     }
 
     @Test
-    public void snapshotRejectsAnEntryNotPresentInPostedPartnerLedger() {
+    public void cashSaleWithoutPartnerLedgerLineKeepsBalanceUnchangedAtItsPostingTime() {
+        java.util.List<PartnerStatementRow> rows = new java.util.ArrayList<>();
+        PartnerStatementRow before = row("before", MoneyCurrency.YER, 700, 0);
+        before.date = "2026-01-01T09:00:00Z";
+        PartnerStatementRow after = row("after", MoneyCurrency.YER, 0, 200);
+        after.date = "2026-01-01T11:00:00Z";
+        rows.add(before);
+        rows.add(after);
+
+        PartnerBalanceSnapshot snapshot = PartnerBalanceService.calculateSnapshot(
+                BusinessPartner.TYPE_CUSTOMER, rows, "cash-sale", "2026-01-01T10:00:00Z");
+
+        assertEquals(Long.valueOf(700L), snapshot.previous.get(MoneyCurrency.YER));
+        assertEquals(Long.valueOf(700L), snapshot.current.get(MoneyCurrency.YER));
+    }
+
+    @Test
+    public void snapshotRejectsAnEntryNotPresentWhenItsPostingDateIsUnknown() {
         java.util.List<PartnerStatementRow> rows = new java.util.ArrayList<>();
         rows.add(row("other", MoneyCurrency.YER, 10, 0));
         expectIllegalState(() -> PartnerBalanceService.calculateSnapshot(
@@ -85,6 +102,7 @@ public class PartnerBalanceServiceTest {
                                             long debit, long credit) {
         PartnerStatementRow row = new PartnerStatementRow();
         row.entryId = entryId;
+        row.date = "2026-01-01T00:00:00Z";
         row.currencyCode = currency;
         row.debit = debit;
         row.credit = credit;
