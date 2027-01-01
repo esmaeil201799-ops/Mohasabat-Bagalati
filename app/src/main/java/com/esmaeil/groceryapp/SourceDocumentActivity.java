@@ -16,6 +16,7 @@ public final class SourceDocumentActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private AppDatabase database;
     private TextView content;
+    private volatile boolean destroyed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -24,7 +25,6 @@ public final class SourceDocumentActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(getColor(R.color.ui_background));
         scroll.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -49,7 +49,28 @@ public final class SourceDocumentActivity extends AppCompatActivity {
         setContentView(scroll);
         String sourceType = getIntent().getStringExtra("sourceType");
         String sourceId = getIntent().getStringExtra("sourceId");
-        databaseExecutor.execute(() -> loadSource(sourceType, sourceId));
+        databaseExecutor.execute(() -> {
+            AppDatabase opened = null;
+            try {
+                opened = AppDatabase.open(getApplicationContext());
+                if (destroyed) {
+                    opened.close();
+                    return;
+                }
+                database = opened;
+                loadSource(sourceType, sourceId);
+            } catch (RuntimeException exception) {
+                if (opened != null && database != opened) {
+                    try { opened.close(); } catch (RuntimeException ignored) { }
+                }
+                if (!destroyed) runOnUiThread(() -> {
+                    if (!destroyed && !isFinishing() && !isDestroyed()) {
+                        content.setText("تعذر فتح المستند المصدر: "
+                                + (exception.getMessage() == null ? "خطأ غير محدد" : exception.getMessage()));
+                    }
+                });
+            }
+        });
     }
 
     private void loadSource(String sourceType, String sourceId) {
@@ -111,16 +132,27 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                 output.append('\n');
             }
             String result = output.toString();
-            runOnUiThread(() -> content.setText(result));
+            if (!destroyed) runOnUiThread(() -> {
+                if (!destroyed && !isFinishing() && !isDestroyed()) content.setText(result);
+            });
         } catch (RuntimeException exception) {
-            runOnUiThread(() -> content.setText("تعذر فتح المستند المصدر: "
-                    + (exception.getMessage() == null ? "خطأ غير محدد" : exception.getMessage())));
+            if (!destroyed) runOnUiThread(() -> {
+                if (!destroyed && !isFinishing() && !isDestroyed()) {
+                    content.setText("تعذر فتح المستند المصدر: "
+                            + (exception.getMessage() == null ? "خطأ غير محدد" : exception.getMessage()));
+                }
+            });
         }
     }
 
     @Override
     protected void onDestroy() {
-        if (database != null) databaseExecutor.execute(database::close);
+        destroyed = true;
+        databaseExecutor.execute(() -> {
+            if (database != null) {
+                try { database.close(); } finally { database = null; }
+            }
+        });
         databaseExecutor.shutdown();
         super.onDestroy();
     }
