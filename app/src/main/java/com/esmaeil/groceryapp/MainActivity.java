@@ -67,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
     private String activePendingDraftId;
     private ArrayAdapter<String> itemAdapter;
     private InventoryItem selectedItem;
+    private boolean autoAddScannedItem;
     private ActivityResultLauncher<Intent> importFileLauncher;
     private ActivityResultLauncher<Intent> exportFileLauncher;
     private ActivityResultLauncher<Intent> importRoomBackupLauncher;
@@ -87,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
         quantityInput = findViewById(R.id.etQuantity);
         saleUnitInput = findViewById(R.id.spSaleUnit);
         saleCartSummary = findViewById(R.id.tvSaleCart);
+        saleCartSummary.setOnClickListener(view -> showSaleCartEditor());
         cashCollections = findViewById(R.id.tvCashBalance);
         todaySales = findViewById(R.id.tvTodaySales);
         stockAlerts = findViewById(R.id.tvStockAlerts);
@@ -111,6 +113,7 @@ public class MainActivity extends AppCompatActivity {
                             if (activeBarcodeField != null) {
                                 activeBarcodeField.setText(barcodeValue.trim());
                             } else {
+                                autoAddScannedItem = true;
                                 itemSearch.setText(barcodeValue.trim());
                                 loadItemByBarcode(barcodeValue.trim());
                             }
@@ -182,6 +185,7 @@ public class MainActivity extends AppCompatActivity {
 
         findViewById(R.id.btnExecuteSale).setOnClickListener(view -> submitCashSale());
         findViewById(R.id.btnCreditSale).setOnClickListener(view -> askCustomerForCreditSale());
+        findViewById(R.id.btnScanSaleBarcode).setOnClickListener(view -> openBarcodeScanner());
         findViewById(R.id.btnAddSaleLine).setOnClickListener(view -> addSelectedItemToSaleCart());
         findViewById(R.id.btnSavePendingSale).setOnClickListener(view -> savePendingSaleDraft());
         findViewById(R.id.btnOpenPendingSales).setOnClickListener(view -> showPendingSaleDrafts());
@@ -255,6 +259,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     progress.dismiss();
+                    configureRoleBasedDashboard(currentUser);
                     Button closePeriodButton = findViewById(R.id.btnCloseAccountingPeriod);
                     Button scheduleCloseButton = findViewById(R.id.btnScheduleAccountingClose);
                     if (!canManageAccounting) {
@@ -876,7 +881,7 @@ public class MainActivity extends AppCompatActivity {
         for (String line : saleCartLabels) {
             text.append("• ").append(line).append('\n');
         }
-        saleCartSummary.setText(text.toString());
+        saleCartSummary.setText(text.toString() + "\nاضغط هنا لتعديل الكميات أو حذف صنف قبل اعتماد البيع.");
     }
 
     private void submitSale(long amountPaid, String customerName, boolean payFullAmount) {
@@ -2669,6 +2674,12 @@ public class MainActivity extends AppCompatActivity {
                 saleUnitAdapter.addAll(names);
                 saleUnitAdapter.notifyDataSetChanged();
                 saleUnitInput.setSelection(0);
+                if (autoAddScannedItem) {
+                    autoAddScannedItem = false;
+                    quantityInput.setText("1");
+                    addSelectedItemToSaleCart();
+                    showMessage("أُضيف الصنف الممسوح إلى فاتورة البيع المباشر. اضغط على قائمة الفاتورة لتعديل الكمية أو حذف الصنف.");
+                }
             });
         });
     }
