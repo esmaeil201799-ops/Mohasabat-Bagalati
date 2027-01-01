@@ -12,6 +12,7 @@ final class BackupManifestValidator {
     static final int FORMAT_VERSION = 1;
     static final int ROOM_V14_VERSION = 14;
     static final String ROOM_V14_IDENTITY_HASH = "d271224f312d7616b878c3fbc6b31272";
+    static final String ROOM_V15_IDENTITY_HASH = "b86785618709c5e8bf33e7afce28775b";
     private static final Set<String> V14_TABLES = new HashSet<>(Arrays.asList(
             "accounts", "journal_entries", "journal_lines", "inventory_items", "units",
             "stock_movements", "unit_conversions", "business_partners", "invoices",
@@ -38,9 +39,8 @@ final class BackupManifestValidator {
                 throw new IOException("هوية مخطط Room v14 غير متوافقة");
         } else if (version == AppDatabase.SCHEMA_VERSION) {
             expectedTables = V15_TABLES;
-            if (identity == null || !identity.matches("[0-9a-f]{32}")
-                    || ROOM_V14_IDENTITY_HASH.equals(identity))
-                throw new IOException("هوية مخطط Room v15 غير صالحة");
+            if (!ROOM_V15_IDENTITY_HASH.equals(identity))
+                throw new IOException("هوية مخطط Room v15 لا تطابق المخطط المولّد والمعتمد");
         } else {
             throw new IOException("إصدار قاعدة النسخة غير مدعوم");
         }
