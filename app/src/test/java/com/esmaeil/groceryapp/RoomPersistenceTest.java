@@ -355,7 +355,7 @@ public class RoomPersistenceTest {
             int read;
             while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
         } finally {
-            Arrays.fill(password, '\\0');
+            Arrays.fill(password, '\0');
             Arrays.fill(key, (byte) 0);
             zipFile.delete();
         }
