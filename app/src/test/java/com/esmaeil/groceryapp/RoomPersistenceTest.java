@@ -32,6 +32,15 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.lang.reflect.Method;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import javax.crypto.Cipher;
+import javax.crypto.CipherOutputStream;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -264,6 +273,122 @@ public class RoomPersistenceTest {
             assertEquals(4, summary.movementCount);
         } finally {
             database.close();
+        }
+    }
+
+    @Test
+    public void encryptedRoomV14BackupRestoresAndMigratesToV15WithoutLosingBalancesOrStock()
+            throws Exception {
+        createVersionFourteenDatabase();
+        File sourceFile = context.getDatabasePath(MIGRATION_DATABASE);
+        File zipFile = new File(context.getCacheDir(), "legacy-v14-backup-test.zip");
+        ByteArrayOutputStream encryptedBackup = new ByteArrayOutputStream();
+        String[] tables = {"accounts", "journal_entries", "journal_lines", "inventory_items",
+                "units", "stock_movements", "unit_conversions", "business_partners", "invoices",
+                "invoice_lines", "payments", "cash_boxes", "cash_movements", "expenses",
+                "owner_withdrawals", "app_users", "audit_events", "app_settings", "work_shifts",
+                "legacy_archive", "item_barcodes", "return_reversals", "outbox_events"};
+        JSONObject metadata = new JSONObject();
+        metadata.put("createdAt", 1703980800000L);
+        metadata.put("createdAtUtc", "2023-12-31T00:00:00Z");
+        metadata.put("appVersion", "2.1.0");
+        metadata.put("formatVersion", BackupManifestValidator.FORMAT_VERSION);
+        metadata.put("applicationId", BuildConfig.APPLICATION_ID);
+        metadata.put("databaseVersion", BackupManifestValidator.ROOM_V14_VERSION);
+        metadata.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+        metadata.put("journalDebitTotal", 0L);
+        metadata.put("journalCreditTotal", 0L);
+        metadata.put("cashYER", 0L);
+        metadata.put("cashSAR", 0L);
+        JSONObject counts = new JSONObject();
+        SQLiteDatabase raw = SQLiteDatabase.openDatabase(sourceFile.getAbsolutePath(), null,
+                SQLiteDatabase.OPEN_READONLY);
+        try {
+            for (String table : tables) {
+                try (Cursor cursor = raw.rawQuery("SELECT COUNT(*) FROM \"" + table + "\"", null)) {
+                    assertTrue(cursor.moveToFirst());
+                    counts.put(table, cursor.getLong(0));
+                }
+            }
+        } finally {
+            raw.close();
+        }
+        metadata.put("tableCounts", counts);
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(zipFile))) {
+            zip.putNextEntry(new ZipEntry("metadata.json"));
+            zip.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("database.sqlite"));
+            try (InputStream input = new java.io.FileInputStream(sourceFile)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) zip.write(buffer, 0, read);
+            }
+            zip.closeEntry();
+        }
+
+        byte[] salt = new byte[16];
+        byte[] nonce = new byte[12];
+        SecureRandom random = new SecureRandom();
+        random.nextBytes(salt);
+        random.nextBytes(nonce);
+        byte[] zipHash = MessageDigest.getInstance("SHA-256").digest(
+                java.nio.file.Files.readAllBytes(zipFile.toPath()));
+        Method deriveKey = RoomBackupManager.class.getDeclaredMethod(
+                "deriveKey", char[].class, byte[].class);
+        deriveKey.setAccessible(true);
+        char[] password = "Legacy-V14-Backup-2027".toCharArray();
+        byte[] key = (byte[]) deriveKey.invoke(null, password, salt);
+        Method headerMethod = RoomBackupManager.class.getDeclaredMethod(
+                "envelopeHeader", byte[].class, byte[].class, byte[].class);
+        headerMethod.setAccessible(true);
+        byte[] header = (byte[]) headerMethod.invoke(null, salt, nonce, zipHash);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"),
+                new GCMParameterSpec(128, nonce));
+        cipher.updateAAD(header);
+        encryptedBackup.write(header);
+        try (CipherOutputStream output = new CipherOutputStream(encryptedBackup, cipher);
+             InputStream input = new java.io.FileInputStream(zipFile)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+        } finally {
+            Arrays.fill(password, '\\0');
+            Arrays.fill(key, (byte) 0);
+            zipFile.delete();
+        }
+
+        context.deleteDatabase(BACKUP_DATABASE);
+        AppDatabase active = AppDatabase.open(context, BACKUP_DATABASE);
+        active.getOpenHelper().getWritableDatabase();
+        active.erpDao().putSetting("backup.test", "live-before-legacy-restore");
+        RoomBackupManager.RestoreCandidate candidate = RoomBackupManager.inspectEncryptedBackup(
+                context, new ByteArrayInputStream(encryptedBackup.toByteArray()),
+                "Legacy-V14-Backup-2027".toCharArray());
+        assertEquals(14, candidate.databaseVersion);
+        RoomBackupManager.RestoreResult restored = RoomBackupManager.restore(context, active, candidate);
+        try {
+            assertEquals(15, restored.database.getOpenHelper().getWritableDatabase().getVersion());
+            try (Cursor account = restored.database.getOpenHelper().getWritableDatabase().query(
+                    "SELECT balance FROM accounts WHERE accountId = 'v14-customer-balance'")) {
+                assertTrue(account.moveToFirst());
+                assertEquals(245000L, account.getLong(0));
+            }
+            try (Cursor stock = restored.database.getOpenHelper().getWritableDatabase().query(
+                    "SELECT quantityScaled FROM inventory_items WHERE itemId = 'v14-stock-item'")) {
+                assertTrue(stock.moveToFirst());
+                assertEquals(7250000L, stock.getLong(0));
+            }
+            assertTrue(restored.preservedDatabase.isFile());
+        } finally {
+            restored.database.close();
+            candidate.close();
+            context.deleteDatabase(BACKUP_DATABASE);
+            context.deleteDatabase(MIGRATION_DATABASE);
+            restored.preservedDatabase.delete();
+            new File(restored.preservedDatabase.getPath() + "-wal").delete();
+            new File(restored.preservedDatabase.getPath() + "-shm").delete();
         }
     }
 
