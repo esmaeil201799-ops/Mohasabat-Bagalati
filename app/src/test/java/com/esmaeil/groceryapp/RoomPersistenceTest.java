@@ -2689,7 +2689,7 @@ public class RoomPersistenceTest {
         AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
         try {
             SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
-            assertEquals(14, database.getVersion());
+            assertEquals(15, database.getVersion());
             assertEquals(1, countRows(migrated, "inventory_items"));
             assertEquals(1, countRows(migrated, "stock_movements"));
             assertEquals(2, countRows(migrated, "accounts"));
@@ -4004,7 +4004,7 @@ public class RoomPersistenceTest {
         AppDatabase migrated = AppDatabase.open(context, MIGRATION_DATABASE);
         try {
             SupportSQLiteDatabase database = migrated.getOpenHelper().getWritableDatabase();
-            assertEquals(14, database.getVersion());
+            assertEquals(15, database.getVersion());
             assertEquals(1, countRows(migrated, "cash_movements"));
             assertEquals(1, countRows(migrated, "journal_entries"));
             try (Cursor historical = database.query(
