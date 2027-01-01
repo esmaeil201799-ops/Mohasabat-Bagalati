@@ -108,6 +108,9 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         setActionVisibility(SessionManager.isAllowed(role,
                         SessionManager.Permission.MANAGE_PARTNERS),
                 R.id.btnCustomerCreditLimits);
+        setActionVisibility(SessionManager.isAllowed(role,
+                        SessionManager.Permission.REVIEW_POSTING_CORRECTIONS),
+                R.id.btnPostingCorrectionReview);
     }
 
     private void setActionVisibility(boolean visible, int... viewIds) {
@@ -131,6 +134,8 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
                 .setOnClickListener(v -> showSettlementDiscountAdmin());
         findViewById(R.id.btnCustomerCreditLimits)
                 .setOnClickListener(v -> showCustomerCreditLimitDialog());
+        findViewById(R.id.btnPostingCorrectionReview)
+                .setOnClickListener(v -> showPostingCorrectionSearch());
         findViewById(R.id.btnSettleCreditInvoiceCash)
                 .setOnClickListener(v -> showCreditInvoiceCashSettlementPicker());
     }
@@ -147,6 +152,86 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         }
         databaseExecutor.shutdown();
         super.onDestroy();
+    }
+
+
+    /**
+     * Read-only review screen. No posting is reversed from this screen yet;
+     * it identifies the exact source document and shows its linked accounting context.
+     */
+    private void showPostingCorrectionSearch() {
+        EditText queryInput = new EditText(this);
+        queryInput.setSingleLine(true);
+        queryInput.setHint("رقم الفاتورة أو رقم الحساب أو اسم العميل/المورد");
+        queryInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        new AlertDialog.Builder(this)
+                .setTitle("البحث عن ترحيل لمراجعته")
+                .setMessage("يمكن البحث برقم المستند أو رقم حساب الشريك أو اسمه. هذه المرحلة للمراجعة فقط ولا تنفذ إلغاءً أو تعديلاً.")
+                .setView(queryInput)
+                .setNegativeButton("إغلاق", null)
+                .setPositiveButton("بحث", (dialog, which) ->
+                        loadPostingCorrectionCandidates(queryInput.getText().toString()))
+                .show();
+    }
+
+    private void loadPostingCorrectionCandidates(String query) {
+        databaseExecutor.execute(() -> {
+            try {
+                List<PostingCorrectionCandidate> candidates =
+                        new PostingCorrectionService(database).search(query);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (candidates.isEmpty()) {
+                        showMessage("لا توجد مستندات مطابقة لعبارة البحث");
+                        return;
+                    }
+                    String[] labels = new String[candidates.size()];
+                    for (int i = 0; i < candidates.size(); i++) {
+                        PostingCorrectionCandidate item = candidates.get(i);
+                        labels[i] = item.documentNumber + " | " + correctionTypeLabel(item.documentType)
+                                + " | " + item.partnerName + " | " + item.total + " " + item.currencyCode;
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("المستندات المطابقة — اختر للمراجعة")
+                            .setItems(labels, (listDialog, selected) ->
+                                    showPostingCorrectionCandidate(candidates.get(selected)))
+                            .setNegativeButton("إغلاق", null)
+                            .show();
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> showError("تعذر البحث عن الترحيلات", exception));
+            }
+        });
+    }
+
+    private void showPostingCorrectionCandidate(PostingCorrectionCandidate item) {
+        String details = "رقم المستند: " + item.documentNumber
+                + "\\nالنوع: " + correctionTypeLabel(item.documentType)
+                + "\\nالشريك: " + item.partnerName
+                + "\\nمعرّف الحساب: " + (item.partnerId == null ? "غير مرتبط" : item.partnerId)
+                + "\\nالعملة: " + item.currencyCode
+                + "\\nالإجمالي: " + item.total
+                + "\\nالمدفوع: " + item.paid
+                + "\\nالمرتجع: " + item.returnedAmount
+                + "\\nالحالة: " + item.status
+                + "\\nمرجع القيد: " + (item.journalEntryId == null ? "لا يوجد" : item.journalEntryId)
+                + "\\n\nلم يتم عكس هذا المستند أو تغيير أي رصيد. يلزم فحص ارتباطاته قبل تفعيل التصحيح.";
+        new AlertDialog.Builder(this)
+                .setTitle("مراجعة المستند " + item.documentNumber)
+                .setMessage(details)
+                .setPositiveButton("حسناً", null)
+                .show();
+    }
+
+    private String correctionTypeLabel(String type) {
+        if ("SALE_CASH".equals(type)) return "بيع نقدي";
+        if ("SALE_CREDIT".equals(type)) return "بيع آجل";
+        if ("PURCHASE".equals(type)) return "شراء";
+        if ("SALE_RETURN".equals(type)) return "مرتجع بيع";
+        if ("PURCHASE_RETURN".equals(type)) return "مرتجع شراء";
+        if (OpeningBalanceService.CUSTOMER_RECEIVABLE.equals(type)) return "رصيد عميل افتتاحي";
+        if (OpeningBalanceService.SUPPLIER_PAYABLE.equals(type)) return "رصيد مورد افتتاحي";
+        return type == null ? "غير معروف" : type;
     }
 
     private void showCustomerCreditLimitDialog() {
