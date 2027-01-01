@@ -51,6 +51,12 @@ public final class AccountingWebViewBridge {
     @JavascriptInterface public void getShiftSummaryAsync(String payload, String callbackId) {
         asyncRun(callbackId, () -> getShiftSummary(payload));
     }
+    @JavascriptInterface public void getActiveCashBoxAsync(String currencyCode, String callbackId) {
+        asyncRun(callbackId, () -> getActiveCashBox(currencyCode));
+    }
+    @JavascriptInterface public void getLegacyExportPermissionAsync(String callbackId) {
+        asyncRun(callbackId, this::getLegacyExportPermission);
+    }
 
     private void asyncRun(String callbackId, BridgeOperation operation) {
         if (callbackId == null || !callbackId.matches("[A-Za-z0-9_-]{1,80}") || webView == null) return;
@@ -141,6 +147,33 @@ public final class AccountingWebViewBridge {
             put(data, "closedAt", shift.closedAt);
             put(data, "expectedCash", shift.expectedCash);
             put(data, "actualCash", shift.actualCash);
+            return success(data);
+        });
+    }
+
+    @JavascriptInterface
+    public String getActiveCashBox(String currencyCode) {
+        return run(() -> {
+            SessionManager.require(database, SessionManager.Permission.MANAGE_WORK_SHIFT);
+            requireText(currencyCode, "العملة مطلوبة", 3);
+            String normalized = currencyCode.trim().toUpperCase(java.util.Locale.ROOT);
+            MoneyCurrency.requireSupported(normalized);
+            CashBox cashBox = database.erpDao().getActiveCashBoxForCurrency(normalized);
+            if (cashBox == null) throw new IllegalArgumentException(
+                    "لا يوجد صندوق نشط بعملة " + normalized + "؛ راجع إعداد الصناديق من حساب المالك");
+            JSONObject data = new JSONObject();
+            put(data, "cashBoxId", cashBox.cashBoxId);
+            put(data, "name", cashBox.name);
+            put(data, "currencyCode", cashBox.currencyCode);
+            return success(data);
+        });
+    }
+
+    private String getLegacyExportPermission() {
+        return run(() -> {
+            SessionManager.require(database, SessionManager.Permission.MANAGE_BACKUPS);
+            JSONObject data = new JSONObject();
+            put(data, "allowed", true);
             return success(data);
         });
     }
