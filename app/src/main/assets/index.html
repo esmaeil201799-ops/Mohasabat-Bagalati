@@ -75,6 +75,8 @@ pre{white-space:pre-wrap;word-break:break-word;background:#f5f8f6;padding:12px;b
 <h2>أرشيف الواجهة القديمة</h2>
 <p class="muted">قد توجد بيانات قديمة محفوظة محلياً من الواجهة السابقة. لا تُستخدم هذه البيانات في البيع أو الأرصدة الحالية، ولم تُحذف أو تُعدّل. يمكن للمالك تصدير نسخة احتياطية منها للاحتفاظ بها خارج التطبيق.</p>
 <button id="exportLegacy" class="secondary">تصدير بيانات الواجهة القديمة فقط</button>
+<label for="importLegacy">دمج نسخة أرشيف قديمة (لا تستورد إلى Room)</label>
+<input id="importLegacy" type="file" accept="application/json,.json">
 </section>
 
 <script>
@@ -83,6 +85,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#f5f8f6;padding:12px;b
 let sequence=0;
 let inFlight=false;
 let cashBoxId='';
+let legacyArchiveAuthorized=false;
 const pending=new Map();
 const actionIds=['openShift','refreshSummary','checkRefund','closeShift','exportLegacy'];
 function resolveNative(id,raw){
@@ -215,31 +218,76 @@ document.getElementById('closeShift').addEventListener('click',()=>{
   });
  }catch(error){feedback(error.message,'error');}
 });
-function exportLegacy(){
- const keys=['inventory','sales','expenses','debts','audit_log'];
- const backup={format:'mohasabat-bagalati-legacy-localstorage',version:'2.0.0',exportedAt:new Date().toISOString(),datasets:{}};
- keys.forEach(key=>{
-  const raw=localStorage.getItem(key);
-  if(raw===null){backup.datasets[key]=[];return;}
-  try{const value=JSON.parse(raw);backup.datasets[key]=Array.isArray(value)?value:[];}
-  catch(error){throw new Error('تعذر قراءة مجموعة '+key+'؛ لم يتم تعديل بياناتها.');}
- });
- const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+function getData(key) {
+ const raw=localStorage.getItem(key);
+ if(raw===null)return [];
+ const value=JSON.parse(raw);
+ if(!Array.isArray(value))throw new Error('بيانات الأرشيف '+key+' غير صالحة');
+ return value;
+}
+function saveData(key,data) {
+ if(!legacyArchiveAuthorized)throw new Error('تصدير واستيراد الأرشيف متاحان للمالك فقط.');
+ localStorage.setItem(key,JSON.stringify(data));
+}
+function exportBackup() {
+ if(!legacyArchiveAuthorized)throw new Error('تصدير الأرشيف متاح للمالك فقط.');
+ const backupData={
+  inventory: getData('inventory'),
+  sales: getData('sales'),
+  expenses: getData('expenses'),
+  debts: getData('debts'),
+  audit_log: getData('audit_log'),
+  version:'2.0.0',
+  date:new Date().toISOString()
+ };
+ const blob=new Blob([JSON.stringify(backupData,null,2)],{type:'application/json'});
  const url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download='mohasabat-legacy-archive-'+new Date().toISOString().slice(0,10)+'.json';
+ link.href=url;link.download='mohasabat-bagalati-legacy-backup-'+new Date().toISOString().slice(0,10)+'.json';
  document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
- feedback('تم تجهيز نسخة أرشيفية من بيانات الواجهة القديمة. لم يتم تعديل البيانات الأصلية.','success');
+ feedback('تم تصدير أرشيف الواجهة القديمة. لم تُمس بيانات Room أو الأرشيف الأصلي.','success');
+}
+function mergeBackupRecords(existing,incoming) {
+ const merged=existing.slice(),existingCounts=Object.create(null),incomingCounts=Object.create(null);
+ let added=0;
+ function recordKey(record){return record&&record.id!==undefined&&record.id!==null?'id:'+String(record.id):'record:'+JSON.stringify(record);}
+ existing.forEach(record=>{const key=recordKey(record);existingCounts[key]=(existingCounts[key]||0)+1;});
+ incoming.forEach(record=>{const key=recordKey(record);incomingCounts[key]=(incomingCounts[key]||0)+1;if(incomingCounts[key]>(existingCounts[key]||0)){merged.push(record);added++;}});
+ return {records:merged,added};
+}
+function importBackup(event) {
+ if(!legacyArchiveAuthorized){feedback('استيراد الأرشيف متاح للمالك فقط.','error');return;}
+ const file=event.target.files&&event.target.files[0];if(!file)return;
+ const reader=new FileReader();
+ reader.onload=function(e){
+  try{
+   const json=JSON.parse(e.target.result),datasets=['inventory','sales','expenses','debts','audit_log'];
+   const updates={},summary=[];
+   datasets.forEach(key=>{
+    if(!Object.prototype.hasOwnProperty.call(json,key))return;
+    if(!Array.isArray(json[key]))throw new Error('بيانات '+key+' ليست قائمة صالحة');
+    const merged=mergeBackupRecords(getData(key),json[key]);
+    updates[key]=merged.records;summary.push(key+': '+merged.added+' جديد');
+   });
+   Object.keys(updates).forEach(key=>saveData(key,updates[key]));
+   feedback('اكتمل دمج أرشيف الواجهة القديمة فقط: '+(summary.join('، ')||'لا توجد مجموعات مدعومة')+'. لم تُستورد أي قيود إلى Room.','success');
+  }catch(error){feedback(error.message||'تعذر استيراد الأرشيف.','error');}
+  finally{event.target.value='';}
+ };
+ reader.readAsText(file);
 }
 document.getElementById('exportLegacy').addEventListener('click',()=>{
  if(inFlight)return;
- try{exportLegacy();}catch(error){feedback(error.message,'error');}
+ try{exportBackup();}catch(error){feedback(error.message,'error');}
 });
+document.getElementById('importLegacy').addEventListener('change',importBackup);
 async function init(){
  await loadCashBox();
  try{
   const permission=await nativeCall('getLegacyExportPermission');
-  if(permission&&permission.ok&&permission.data&&permission.data.allowed)
+  if(permission&&permission.ok&&permission.data&&permission.data.allowed){
+   legacyArchiveAuthorized=true;
    document.getElementById('legacyExport').hidden=false;
+  }
  }catch(error){/* optional owner-only archive action */}
  if(!cashBoxId)feedback(document.getElementById('cashBoxLabel').textContent,'error');
  else feedback('تم تحميل الصندوق. هذه الشاشة مخصصة للوردية فقط؛ المبيعات والمخزون والحسابات في شاشاتها الأصلية.','success');
