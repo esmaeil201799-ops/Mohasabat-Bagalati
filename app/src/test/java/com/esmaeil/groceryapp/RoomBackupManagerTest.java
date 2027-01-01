@@ -126,7 +126,7 @@ public class RoomBackupManagerTest {
         assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongApp));
 
         JSONObject wrongIdentity = validManifest();
-        wrongIdentity.put("databaseIdentityHash", "00000000000000000000000000000000");
+        wrongIdentity.put("databaseIdentityHash", "not-a-room-hash");
         assertThrows(IOException.class, () -> BackupManifestValidator.validate(wrongIdentity));
     }
 
