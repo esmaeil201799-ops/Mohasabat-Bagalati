@@ -40,7 +40,14 @@ public final class SaleService {
 
     public Invoice postSaleFullyPaid(List<SaleLine> lines, String currencyCode,
                                      String idempotencyKey) {
-        return postSaleInternal(lines, 0, null, currencyCode, idempotencyKey, true, null);
+        return postSaleFullyPaid(lines, null, currencyCode, idempotencyKey);
+    }
+
+    /** Posts a fully paid cash sale optionally linked to an existing or newly named customer.
+     * The customer link is informational for the invoice; it does not create a receivable. */
+    public Invoice postSaleFullyPaid(List<SaleLine> lines, String customerName,
+                                     String currencyCode, String idempotencyKey) {
+        return postSaleInternal(lines, 0, customerName, currencyCode, idempotencyKey, true, null);
     }
 
     /** Read-only preflight used by the checkout UI; posting revalidates stock inside its transaction. */
@@ -81,10 +88,17 @@ public final class SaleService {
     /** Posts a cash sale with an explicit tender and separately referenced change movement. */
     public Invoice postSaleWithCashTender(List<SaleLine> lines, long cashTendered,
                                           String currencyCode, String idempotencyKey) {
+        return postSaleWithCashTender(lines, cashTendered, null, currencyCode, idempotencyKey);
+    }
+
+    /** Links a fully settled cash sale to a customer without creating a partner receivable. */
+    public Invoice postSaleWithCashTender(List<SaleLine> lines, long cashTendered,
+                                          String customerName, String currencyCode,
+                                          String idempotencyKey) {
         if (cashTendered <= 0) {
             throw new IllegalArgumentException("المبلغ النقدي المستلم يجب أن يكون موجباً");
         }
-        return postSaleInternal(lines, 0, null, currencyCode, idempotencyKey,
+        return postSaleInternal(lines, 0, customerName, currencyCode, idempotencyKey,
                 true, cashTendered);
     }
 
@@ -189,7 +203,7 @@ public final class SaleService {
             long timestamp = System.currentTimeMillis();
             String invoiceId = UUID.randomUUID().toString();
             String partnerId = null;
-            if (due > 0) {
+            if (!normalizedCustomer.isEmpty()) {
                 BusinessPartner partner = database.erpDao().getActivePartnerByName(
                         BusinessPartner.TYPE_CUSTOMER, normalizedCustomer);
                 if (partner == null) {
@@ -201,8 +215,10 @@ public final class SaleService {
                     database.erpDao().insertPartner(partner);
                 }
                 partnerId = partner.partnerId;
-                new CustomerCreditLimitService(database)
-                        .assertCanExtendCredit(partnerId, currencyCode, due);
+                if (due > 0) {
+                    new CustomerCreditLimitService(database)
+                            .assertCanExtendCredit(partnerId, currencyCode, due);
+                }
             }
 
             CashBox cashBox = amountPaid == 0 ? null
