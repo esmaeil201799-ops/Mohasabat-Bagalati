@@ -328,6 +328,10 @@ public class MainActivity extends AppCompatActivity {
         boolean canWorkShift = SessionManager.isAllowed(user.role,
                 SessionManager.Permission.MANAGE_WORK_SHIFT);
         setDashboardVisibility(canAccounting || canWorkShift, R.id.btnOpenWebAccounting);
+        setDashboardVisibility(canReports, R.id.tvCashBalance, R.id.tvTodaySales);
+        setDashboardVisibility(canAccounting, R.id.tvAccountingCloseStatus);
+        setDashboardVisibility(canInventory || canSell, R.id.tvStockAlerts);
+        setDashboardVisibility(canReports || canInventory || canSell, R.id.tvActivitySummary);
         setDashboardVisibility(canSell, R.id.etItemSearch, R.id.etQuantity, R.id.spSaleUnit,
                 R.id.btnScanSaleBarcode, R.id.btnAddSaleLine, R.id.tvSaleCart,
                 R.id.btnSavePendingSale, R.id.btnOpenPendingSales, R.id.btnExecuteSale,
