@@ -3,12 +3,14 @@ package com.esmaeil.groceryapp;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
+import android.view.Gravity;
+import android.widget.TextView;
+import android.widget.Toast;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.webkit.WebViewAssetLoader;
@@ -18,9 +20,11 @@ import java.util.concurrent.Executors;
 
 public final class WebViewAccountingActivity extends AppCompatActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
+    private final Object databaseLock = new Object();
     private AppDatabase database;
     private ExecutorService bridgeExecutor;
     private WebView webView;
+    private boolean destroyed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -31,8 +35,49 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
             return;
         }
 
-        database = AppDatabase.open(getApplicationContext());
+        TextView loading = new TextView(this);
+        loading.setText("جارٍ تجهيز شاشة الوردية والتحقق من الصلاحيات…");
+        loading.setGravity(Gravity.CENTER);
+        loading.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        loading.setPadding(24, 24, 24, 24);
+        setContentView(loading);
+
         bridgeExecutor = Executors.newSingleThreadExecutor();
+        bridgeExecutor.execute(() -> {
+            AppDatabase opened = null;
+            try {
+                opened = AppDatabase.open(getApplicationContext());
+                SessionManager.require(opened, SessionManager.Permission.MANAGE_WORK_SHIFT);
+                synchronized (databaseLock) {
+                    if (destroyed) {
+                        opened.close();
+                        return;
+                    }
+                    database = opened;
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && database != null) {
+                        createWorkShiftWebView();
+                    }
+                });
+            } catch (RuntimeException exception) {
+                if (opened != null) {
+                    try { opened.close(); } catch (RuntimeException ignored) { }
+                }
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(this, exception instanceof SecurityException
+                                ? "لا تملك صلاحية إدارة الوردية"
+                                : "تعذر فتح قاعدة البيانات المحلية؛ لم تُحذف أي بيانات",
+                                Toast.LENGTH_LONG).show();
+                        finish();
+                    }
+                });
+            }
+        });
+    }
+
+    private void createWorkShiftWebView() {
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
@@ -69,7 +114,7 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
                 Uri uri = request.getUrl();
                 return !"https".equalsIgnoreCase(uri.getScheme())
                         || !ASSET_HOST.equalsIgnoreCase(uri.getHost())
-                        || !uri.getPath().startsWith("/assets/");
+                        || uri.getPath() == null || !uri.getPath().startsWith("/assets/");
             }
         });
 
@@ -80,23 +125,25 @@ public final class WebViewAccountingActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (webView != null) {
-            webView.removeJavascriptInterface("MohasabatAndroid");
-            webView.stopLoading();
-            webView.destroy();
-            webView = null;
-        }
-        if (bridgeExecutor != null) {
+        synchronized (databaseLock) {
+            destroyed = true;
+            if (webView != null) {
+                webView.removeJavascriptInterface("MohasabatAndroid");
+                webView.stopLoading();
+                webView.destroy();
+                webView = null;
+            }
             if (database != null) {
                 AppDatabase databaseToClose = database;
-                bridgeExecutor.execute(databaseToClose::close);
                 database = null;
+                if (bridgeExecutor != null) {
+                    bridgeExecutor.execute(databaseToClose::close);
+                } else {
+                    databaseToClose.close();
+                }
             }
-            bridgeExecutor.shutdown();
-        } else if (database != null) {
-            database.close();
-            database = null;
         }
+        if (bridgeExecutor != null) bridgeExecutor.shutdown();
         super.onDestroy();
     }
 }
