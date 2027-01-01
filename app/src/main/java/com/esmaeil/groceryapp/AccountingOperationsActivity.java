@@ -104,6 +104,9 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         setActionVisibility(SessionManager.isAllowed(role,
                         SessionManager.Permission.MANAGE_SETTLEMENT_DISCOUNT),
                 R.id.btnSettlementDiscountAdmin);
+        setActionVisibility(SessionManager.isAllowed(role,
+                        SessionManager.Permission.MANAGE_PARTNERS),
+                R.id.btnCustomerCreditLimits);
     }
 
     private void setActionVisibility(boolean visible, int... viewIds) {
@@ -125,6 +128,8 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         findViewById(R.id.btnOperationsDone).setOnClickListener(v -> finish());
         findViewById(R.id.btnSettlementDiscountAdmin)
                 .setOnClickListener(v -> showSettlementDiscountAdmin());
+        findViewById(R.id.btnCustomerCreditLimits)
+                .setOnClickListener(v -> showCustomerCreditLimitDialog());
         findViewById(R.id.btnSettleCreditInvoiceCash)
                 .setOnClickListener(v -> showCreditInvoiceCashSettlementPicker());
     }
@@ -141,6 +146,77 @@ public final class AccountingOperationsActivity extends AppCompatActivity {
         }
         databaseExecutor.shutdown();
         super.onDestroy();
+    }
+
+    private void showCustomerCreditLimitDialog() {
+        databaseExecutor.execute(() -> {
+            try {
+                SessionManager.require(database, SessionManager.Permission.MANAGE_PARTNERS);
+                List<BusinessPartner> customers = database.erpDao().getCustomers();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || database == null) return;
+                    if (customers.isEmpty()) {
+                        Toast.makeText(this, "لا يوجد عملاء نشطون", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    LinearLayout form = new LinearLayout(this);
+                    form.setOrientation(LinearLayout.VERTICAL);
+                    form.setPadding(28, 12, 28, 4);
+                    Spinner customerPicker = new Spinner(this);
+                    ArrayList<String> customerNames = new ArrayList<>();
+                    for (BusinessPartner customer : customers) customerNames.add(customer.name);
+                    customerPicker.setAdapter(new ArrayAdapter<>(this,
+                            android.R.layout.simple_spinner_dropdown_item, customerNames));
+                    form.addView(customerPicker);
+                    Spinner currencyPicker = new Spinner(this);
+                    currencyPicker.setAdapter(new ArrayAdapter<>(this,
+                            android.R.layout.simple_spinner_dropdown_item,
+                            new String[]{"YER", "SAR"}));
+                    form.addView(currencyPicker);
+                    EditText limitInput = new EditText(this);
+                    limitInput.setSingleLine(true);
+                    limitInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+                    limitInput.setHint("حد الائتمان بالعملة المختارة (0 لمنع الآجل)");
+                    form.addView(limitInput);
+                    new AlertDialog.Builder(this)
+                            .setTitle("تحديد حد ائتمان العميل")
+                            .setMessage("اترك الحقل دون قيمة لإلغاء الإعداد والعودة إلى حد غير محدود.")
+                            .setView(form)
+                            .setNegativeButton("إلغاء", null)
+                            .setNeutralButton("حفظ الحد", (dialog, which) -> {
+                                int selected = customerPicker.getSelectedItemPosition();
+                                if (selected < 0 || selected >= customers.size()) return;
+                                String currency = String.valueOf(currencyPicker.getSelectedItem());
+                                String raw = limitInput.getText().toString().trim();
+                                databaseExecutor.execute(() -> {
+                                    try {
+                                        SessionManager.require(database,
+                                                SessionManager.Permission.MANAGE_PARTNERS);
+                                        if (raw.isEmpty()) {
+                                            database.erpDao().deleteSetting(
+                                                    CustomerCreditLimitService.key(
+                                                            customers.get(selected).partnerId, currency));
+                                        } else {
+                                            long limit = Long.parseLong(raw);
+                                            new CustomerCreditLimitService(database).setLimit(
+                                                    customers.get(selected).partnerId, currency, limit);
+                                        }
+                                        runOnUiThread(() -> Toast.makeText(this,
+                                                "تم تحديث حد الائتمان", Toast.LENGTH_LONG).show());
+                                    } catch (RuntimeException exception) {
+                                        runOnUiThread(() -> Toast.makeText(this,
+                                                "تعذر تحديث الحد: " + exception.getMessage(),
+                                                Toast.LENGTH_LONG).show());
+                                    }
+                                });
+                            }).show();
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> Toast.makeText(this,
+                        "تعذر تحميل العملاء: " + exception.getMessage(),
+                        Toast.LENGTH_LONG).show());
+            }
+        });
     }
 
     private void showSettlementDiscountAdmin() {
