@@ -201,6 +201,11 @@ public final class WorkShiftService {
                 if (saved == null || !"CLOSED".equals(saved.status)) {
                     throw new IllegalStateException("سجل إغلاق الوردية المحفوظ غير صالح");
                 }
+                if (!actor.userId.equals(saved.userId)
+                        && !AppUser.ROLE_OWNER.equals(actor.role)
+                        && !AppUser.ROLE_MANAGER.equals(actor.role)) {
+                    throw new SecurityException("لا تملك صلاحية قراءة إغلاق وردية مستخدم آخر");
+                }
                 result[0] = saved;
                 return;
             }
