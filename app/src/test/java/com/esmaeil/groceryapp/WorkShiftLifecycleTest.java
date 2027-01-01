@@ -131,7 +131,13 @@ public class WorkShiftLifecycleTest {
         assertEquals("OPEN", database.erpDao().getWorkShift(shift.shiftId).status);
 
         SessionManager.establish("workshift-owner");
-        assertEquals("CLOSED", service.closeShift(shift.shiftId, 250L).status);
+        String closeKey = "123e4567-e89b-12d3-a456-426614174099";
+        String fingerprint = "shiftId=" + shift.shiftId + ";actualCash=250";
+        assertEquals("CLOSED", service.closeShift(
+                shift.shiftId, 250L, closeKey, fingerprint).status);
+        SessionManager.establish(cashier.userId);
+        assertThrows(SecurityException.class, () -> service.closeShift(
+                shift.shiftId, 250L, closeKey, fingerprint));
     }
 
     @Test
