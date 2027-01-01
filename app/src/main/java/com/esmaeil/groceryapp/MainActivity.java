@@ -2796,36 +2796,52 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadSaleUnits(InventoryItem item) {
         if (item == null) return;
+        final long expectedGeneration = barcodeLookupGeneration;
         databaseExecutor.execute(() -> {
-            List<String> ids = new ArrayList<>();
-            List<String> names = new ArrayList<>();
-            ids.add(item.baseUnitId);
-            String baseName = item.baseUnitId == null ? null
-                    : database.inventoryDao().getUnitName(item.baseUnitId);
-            names.add(baseName == null ? "الوحدة الأساسية" : baseName);
-            for (UnitConversion conversion : database.inventoryDao()
-                    .getActiveUnitConversions(item.itemId)) {
-                String name = database.inventoryDao().getUnitName(conversion.unitId);
-                if (name != null) {
-                    ids.add(conversion.unitId);
-                    names.add(name);
+            try {
+                List<String> ids = new ArrayList<>();
+                List<String> names = new ArrayList<>();
+                ids.add(item.baseUnitId);
+                String baseName = item.baseUnitId == null ? null
+                        : database.inventoryDao().getUnitName(item.baseUnitId);
+                names.add(baseName == null ? "الوحدة الأساسية" : baseName);
+                for (UnitConversion conversion : database.inventoryDao()
+                        .getActiveUnitConversions(item.itemId)) {
+                    String name = database.inventoryDao().getUnitName(conversion.unitId);
+                    if (name != null) {
+                        ids.add(conversion.unitId);
+                        names.add(name);
+                    }
                 }
+                runOnUiThread(() -> {
+                    if (expectedGeneration != barcodeLookupGeneration
+                            || selectedItem == null || !selectedItem.itemId.equals(item.itemId)) {
+                        if (expectedGeneration == barcodeLookupGeneration) {
+                            autoAddScannedItem = false;
+                        }
+                        return;
+                    }
+                    saleUnitIds.clear();
+                    saleUnitIds.addAll(ids);
+                    saleUnitAdapter.clear();
+                    saleUnitAdapter.addAll(names);
+                    saleUnitAdapter.notifyDataSetChanged();
+                    saleUnitInput.setSelection(0);
+                    if (autoAddScannedItem) {
+                        autoAddScannedItem = false;
+                        quantityInput.setText("1");
+                        addSelectedItemToSaleCart();
+                        showMessage("أُضيف الصنف الممسوح إلى فاتورة البيع المباشر. اضغط على قائمة الفاتورة لتعديل الكمية أو حذف الصنف.");
+                    }
+                });
+            } catch (RuntimeException exception) {
+                runOnUiThread(() -> {
+                    if (expectedGeneration == barcodeLookupGeneration) {
+                        autoAddScannedItem = false;
+                        showDatabaseError("تعذر تحميل وحدات الصنف الممسوح", exception);
+                    }
+                });
             }
-            runOnUiThread(() -> {
-                if (selectedItem == null || !selectedItem.itemId.equals(item.itemId)) return;
-                saleUnitIds.clear();
-                saleUnitIds.addAll(ids);
-                saleUnitAdapter.clear();
-                saleUnitAdapter.addAll(names);
-                saleUnitAdapter.notifyDataSetChanged();
-                saleUnitInput.setSelection(0);
-                if (autoAddScannedItem) {
-                    autoAddScannedItem = false;
-                    quantityInput.setText("1");
-                    addSelectedItemToSaleCart();
-                    showMessage("أُضيف الصنف الممسوح إلى فاتورة البيع المباشر. اضغط على قائمة الفاتورة لتعديل الكمية أو حذف الصنف.");
-                }
-            });
         });
     }
 
