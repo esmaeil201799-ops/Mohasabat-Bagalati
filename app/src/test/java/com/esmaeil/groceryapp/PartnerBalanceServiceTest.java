@@ -40,6 +40,66 @@ public class PartnerBalanceServiceTest {
                 BusinessPartner.TYPE_CUSTOMER, 1L, 1L));
     }
 
+    @Test
+    public void snapshotUsesBalancesBeforeAndAfterAllLinesInTargetEntry() {
+        java.util.List<PartnerStatementRow> rows = new java.util.ArrayList<>();
+        rows.add(row("entry-1", MoneyCurrency.YER, 100, 0));
+        rows.add(row("entry-1", MoneyCurrency.SAR, 20, 0));
+        rows.add(row("entry-2", MoneyCurrency.YER, 0, 30));
+        rows.add(row("entry-2", MoneyCurrency.YER, 0, 10));
+        rows.add(row("entry-3", MoneyCurrency.SAR, 0, 5));
+
+        PartnerBalanceSnapshot snapshot = PartnerBalanceService.calculateSnapshot(
+                BusinessPartner.TYPE_CUSTOMER, rows, "entry-2");
+
+        assertEquals(Long.valueOf(100L), snapshot.previous.get(MoneyCurrency.YER));
+        assertEquals(Long.valueOf(20L), snapshot.previous.get(MoneyCurrency.SAR));
+        assertEquals(Long.valueOf(60L), snapshot.current.get(MoneyCurrency.YER));
+        assertEquals(Long.valueOf(20L), snapshot.current.get(MoneyCurrency.SAR));
+    }
+
+    @Test
+    public void supplierSnapshotReversesNaturalDirectionAndKeepsOtherCurrencySeparate() {
+        java.util.List<PartnerStatementRow> rows = new java.util.ArrayList<>();
+        rows.add(row("before", MoneyCurrency.YER, 0, 500));
+        rows.add(row("target", MoneyCurrency.YER, 120, 0));
+        rows.add(row("target", MoneyCurrency.SAR, 0, 7));
+
+        PartnerBalanceSnapshot snapshot = PartnerBalanceService.calculateSnapshot(
+                BusinessPartner.TYPE_SUPPLIER, rows, "target");
+
+        assertEquals(Long.valueOf(500L), snapshot.previous.get(MoneyCurrency.YER));
+        assertEquals(Long.valueOf(380L), snapshot.current.get(MoneyCurrency.YER));
+        assertEquals(Long.valueOf(7L), snapshot.current.get(MoneyCurrency.SAR));
+    }
+
+    @Test
+    public void snapshotRejectsAnEntryNotPresentInPostedPartnerLedger() {
+        java.util.List<PartnerStatementRow> rows = new java.util.ArrayList<>();
+        rows.add(row("other", MoneyCurrency.YER, 10, 0));
+        expectIllegalState(() -> PartnerBalanceService.calculateSnapshot(
+                BusinessPartner.TYPE_CUSTOMER, rows, "missing"));
+    }
+
+    private static PartnerStatementRow row(String entryId, String currency,
+                                            long debit, long credit) {
+        PartnerStatementRow row = new PartnerStatementRow();
+        row.entryId = entryId;
+        row.currencyCode = currency;
+        row.debit = debit;
+        row.credit = credit;
+        return row;
+    }
+
+    private static void expectIllegalState(Runnable action) {
+        try {
+            action.run();
+            fail("missing journal entry accepted");
+        } catch (IllegalStateException expected) {
+            // Expected.
+        }
+    }
+
     private static void expectIllegalArgument(Runnable action) {
         try {
             action.run();
