@@ -92,6 +92,24 @@
             android:padding="12dp"
             android:layout_marginBottom="12dp" />
         <TextView
+            android:id="@+id/tvTodayPurchases"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مشتريات اليوم: جارٍ الحساب"
+            android:textColor="@color/ui_primary_dark"
+            android:background="@color/ui_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="8dp" />
+        <TextView
+            android:id="@+id/tvPartnerBalances"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ذمم العملاء والموردين: جارٍ الحساب"
+            android:textColor="@color/ui_primary_dark"
+            android:background="@color/ui_surface"
+            android:padding="12dp"
+            android:layout_marginBottom="12dp" />
+        <TextView
             android:id="@+id/tvStockAlerts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
