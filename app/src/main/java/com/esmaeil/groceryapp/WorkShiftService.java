@@ -206,6 +206,11 @@ public final class WorkShiftService {
             }
             WorkShift shift = database.erpDao().getWorkShift(shiftId);
             if (shift == null) throw new IllegalArgumentException("الوردية غير موجودة");
+            if (!actor.userId.equals(shift.userId)
+                    && !AppUser.ROLE_OWNER.equals(actor.role)
+                    && !AppUser.ROLE_MANAGER.equals(actor.role)) {
+                throw new SecurityException("لا تملك صلاحية إغلاق وردية مستخدم آخر");
+            }
             assertCanClose(shift.status);
             long expected = shift.openingCash;
             for (CashMovement movement : database.erpDao().getCashMovementsForShift(shiftId)) {
