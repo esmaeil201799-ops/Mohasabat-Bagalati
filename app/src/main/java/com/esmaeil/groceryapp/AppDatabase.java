@@ -43,6 +43,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract InventoryDao inventoryDao();
     public abstract ErpDao erpDao();
     public abstract ReturnReversalDao returnReversalDao();
+    public abstract PostingCorrectionDao postingCorrectionDao();
     public abstract OutboxDao outboxDao();
 
     public static AppDatabase open(Context context) {
