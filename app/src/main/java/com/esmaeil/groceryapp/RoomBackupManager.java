@@ -338,8 +338,7 @@ public final class RoomBackupManager {
         int sourceVersion = metadata.getInt("databaseVersion");
         String migratedIdentity = roomIdentityHash(sqlite);
         if (sqlite.getVersion() != AppDatabase.SCHEMA_VERSION
-                || migratedIdentity == null || migratedIdentity.trim().isEmpty()
-                || BackupManifestValidator.ROOM_V14_IDENTITY_HASH.equals(migratedIdentity)) {
+                || !BackupManifestValidator.ROOM_V15_IDENTITY_HASH.equals(migratedIdentity)) {
             throw new IOException("لم تكتمل ترقية نسخة Room إلى الإصدار 15");
         }
         if (sourceVersion == AppDatabase.SCHEMA_VERSION
