@@ -135,6 +135,14 @@ public class AccountingWebViewBridgeTest {
     }
 
     @Test
+    public void cashBoxAndLegacyExportPermissionBridgeMethodsAreExposedAsynchronously() throws Exception {
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("getActiveCashBoxAsync", String.class, String.class).getReturnType());
+        assertEquals(void.class, AccountingWebViewBridge.class
+                .getMethod("getLegacyExportPermissionAsync", String.class).getReturnType());
+    }
+
+    @Test
     public void workShiftMetricsRejectsMalformedJsonBeforeDatabaseAccess() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
