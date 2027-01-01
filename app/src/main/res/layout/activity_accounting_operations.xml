@@ -32,6 +32,12 @@
             android:text="فاتورة شراء من مورد" />
 
         <Button
+            android:id="@+id/btnCustomerCreditLimits"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="إدارة حدود ائتمان العملاء" />
+
+        <Button
             android:id="@+id/btnOpeningBalances"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
