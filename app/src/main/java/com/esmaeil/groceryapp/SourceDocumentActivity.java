@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -178,11 +179,17 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                 if (destroyed || isFinishing() || isDestroyed()) return;
                 PrintManager manager = (PrintManager) getSystemService(PRINT_SERVICE);
                 if (manager == null) return;
-                manager.print("محاسبة بقالتي - المستند",
-                        view.createPrintDocumentAdapter("محاسبة بقالتي"),
-                        new PrintAttributes.Builder()
-                                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                                .build());
+                try {
+                    manager.print("محاسبة بقالتي - المستند",
+                            view.createPrintDocumentAdapter("محاسبة بقالتي"),
+                            new PrintAttributes.Builder()
+                                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                    .build());
+                } catch (RuntimeException exception) {
+                    Toast.makeText(SourceDocumentActivity.this,
+                            "تعذرت تهيئة الطباعة: " + exception.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                }
             }
         });
         printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
