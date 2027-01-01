@@ -532,19 +532,21 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     LinearLayout form = createForm();
                     EditText tender = addField(form, "المبلغ النقدي المستلم", Long.toString(total), true);
-                    EditText customer = addField(form, "اسم العميل إذا كان المبلغ أقل من الإجمالي", "", false);
+                    EditText customer = addField(form, "اسم العميل لربط الفاتورة بحسابه (اختياري عند السداد الكامل)", "", false);
                     new AlertDialog.Builder(this).setTitle("تحصيل قيمة الفاتورة")
                             .setMessage("إجمالي الفاتورة: " + total + " " + currency
                                     + "\nسيُحسب الباقي تلقائياً، ويُفحص رصيد الصندوق قبل اعتماده. "
-                                    + "إذا كان المقبوض أقل من الإجمالي فسيسجل المتبقي على العميل.")
+                                    + "إذا كان المقبوض أقل من الإجمالي فالعميل مطلوب لترحيل المتبقي عليه. "
+                                    + "إذا كان السداد كاملاً، يمكنك إدخال اسم العميل لعرض رصيده السابق والحالي دون إنشاء ذمة جديدة.")
                             .setView(form).setNegativeButton("إلغاء", null)
                             .setPositiveButton("متابعة", (dialog, which) -> {
                                 try {
                                     long received = parseNonNegative(tender.getText().toString());
+                                    String name = customer.getText().toString().trim();
                                     if (received >= total) {
-                                        submitSale(0, null, true, false, received);
+                                        submitSale(0, name.isEmpty() ? null : name,
+                                                true, false, received);
                                     } else {
-                                        String name = customer.getText().toString().trim();
                                         if (name.isEmpty()) {
                                             showMessage("اسم العميل مطلوب لترحيل المتبقي كآجل");
                                             return;
@@ -1136,9 +1138,10 @@ public class MainActivity extends AppCompatActivity {
                 SaleService saleService = new SaleService(database);
                 Invoice invoice = cashTendered != null
                         ? saleService.postSaleWithCashTender(lines, cashTendered,
-                                saleCurrency, operationKey)
+                                customerName, saleCurrency, operationKey)
                         : payFullAmount
-                                ? saleService.postSaleFullyPaid(lines, saleCurrency, operationKey)
+                                ? saleService.postSaleFullyPaid(lines, customerName,
+                                        saleCurrency, operationKey)
                                 : saleService.postSale(lines, amountPaid, customerName,
                                         saleCurrency, operationKey);
                 String completedDraftId = activePendingDraftId;
