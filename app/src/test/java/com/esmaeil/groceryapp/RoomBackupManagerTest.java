@@ -207,7 +207,7 @@ public class RoomBackupManagerTest {
         manifest.put("formatVersion", 1);
         manifest.put("applicationId", BuildConfig.APPLICATION_ID);
         manifest.put("databaseVersion", 15);
-        manifest.put("databaseIdentityHash", "0123456789abcdef0123456789abcdef");
+        manifest.put("databaseIdentityHash", BackupManifestValidator.ROOM_V15_IDENTITY_HASH);
         manifest.put("createdAt", 1L);
         manifest.put("createdAtUtc", "2026-12-31T00:00:00Z");
         manifest.put("appVersion", "2.1.0");
