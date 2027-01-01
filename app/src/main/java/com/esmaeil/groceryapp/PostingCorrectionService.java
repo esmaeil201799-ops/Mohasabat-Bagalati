@@ -5,8 +5,17 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Read-only discovery for posted documents that may need correction.
- * This service intentionally does not reverse or mutate accounting data.
+ * Posting correction boundary.
+ *
+ * EXECUTION SCOPE IS INTENTIONALLY LIMITED to posted SALE_RETURN and
+ * PURCHASE_RETURN invoices through reverseReturn(). Ordinary SALE_CASH,
+ * SALE_CREDIT and PURCHASE invoices, payments/receipts/settlements, and
+ * partner opening balances or balances are explicitly unsupported and must
+ * remain blocked. Do not add a generic reversal entry point.
+ *
+ * Any future document type requires a dedicated dependency-reversal service,
+ * authorization checks, atomic audit linkage, idempotency protection, and
+ * balance/inventory/reconciliation tests before it can be enabled.
  */
 public final class PostingCorrectionService {
     private final AppDatabase database;
