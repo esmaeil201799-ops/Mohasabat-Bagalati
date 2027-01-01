@@ -134,6 +134,8 @@ public final class SourceDocumentActivity extends AppCompatActivity {
                     BusinessPartner partner = database.erpDao().getPartner(invoice.partnerId);
                     output.append("العميل أو المورد: ")
                             .append(partner == null ? invoice.partnerId : partner.name).append('\n');
+                } else if ("SALE_CASH".equals(invoice.type)) {
+                    output.append("لم يتم ربط الفاتورة بحساب عميل؛ لم يُحتسب رصيد عميل لهذه العملية.").append('\n');
                 }
                 if (invoice.originalInvoiceId != null) {
                     output.append("الفاتورة الأصلية: ").append(invoice.originalInvoiceId).append('\n');
