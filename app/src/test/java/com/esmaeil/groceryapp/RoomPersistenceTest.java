@@ -297,6 +297,10 @@ public class RoomPersistenceTest {
         metadata.put("applicationId", BuildConfig.APPLICATION_ID);
         metadata.put("databaseVersion", BackupManifestValidator.ROOM_V14_VERSION);
         metadata.put("databaseIdentityHash", BackupManifestValidator.ROOM_V14_IDENTITY_HASH);
+        Method databaseHashMethod = RoomBackupManager.class.getDeclaredMethod(
+                "sha256", File.class);
+        databaseHashMethod.setAccessible(true);
+        metadata.put("databaseSha256", (String) databaseHashMethod.invoke(null, sourceFile));
         metadata.put("journalDebitTotal", 0L);
         metadata.put("journalCreditTotal", 0L);
         metadata.put("cashYER", 0L);
