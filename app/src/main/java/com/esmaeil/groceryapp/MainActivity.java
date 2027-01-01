@@ -10,6 +10,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.KeyEvent;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
@@ -182,6 +183,20 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void afterTextChanged(Editable value) {}
         });
+        // USB/Bluetooth barcode readers usually type the code and finish with Enter.
+        itemSearch.setOnKeyListener((view, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_ENTER
+                    && event != null && event.getAction() == KeyEvent.ACTION_UP) {
+                String scannedCode = itemSearch.getText().toString().trim();
+                if (!scannedCode.isEmpty()) {
+                    autoAddScannedItem = true;
+                    loadItemByBarcode(scannedCode);
+                }
+                return true;
+            }
+            return false;
+        });
+
 
         findViewById(R.id.btnExecuteSale).setOnClickListener(view -> submitCashSale());
         findViewById(R.id.btnCreditSale).setOnClickListener(view -> askCustomerForCreditSale());
