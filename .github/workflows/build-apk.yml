@@ -123,6 +123,7 @@ jobs:
           assert v14["version"] == 14
           assert v14["identityHash"] == "d271224f312d7616b878c3fbc6b31272"
           assert v15["version"] == 15
+          assert v15["identityHash"] == "b86785618709c5e8bf33e7afce28775b"
           names = {entity["tableName"] for entity in v15["entities"]}
           assert "posting_corrections" in names
           table = next(entity for entity in v15["entities"]
@@ -144,6 +145,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Commit generated Room v15 schema to posting correction branch
+        if: success() && github.ref == 'refs/heads/feature/posting-correction-v15' && github.event_name == 'push'
+        run: |
+          test -s app/schemas/com.esmaeil.groceryapp.AppDatabase/15.json
+          python3 -c "import json; p='app/schemas/com.esmaeil.groceryapp.AppDatabase/15.json'; d=json.load(open(p))['database']; assert d['version'] == 15 and d['identityHash'] == 'b86785618709c5e8bf33e7afce28775b'"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas/com.esmaeil.groceryapp.AppDatabase/15.json
+          if git diff --cached --quiet; then
+            echo "Room schema v15 is already committed."
+          else
+            git commit -m "chore(room): commit generated schema v15"
+            git push origin HEAD:feature/posting-correction-v15
+          fi
       - name: Commit generated Room v14 schema to sync preparation branch
         if: success() && github.ref == 'refs/heads/feature/sync-and-upgrade-prep' && github.event_name == 'push'
         run: |
