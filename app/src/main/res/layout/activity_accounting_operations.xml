@@ -86,6 +86,12 @@
             android:text="إدارة خصم تسوية العملاء وصلاحياته" />
 
         <Button
+            android:id="@+id/btnPostingCorrectionReview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="مراجعة وتصحيح الترحيلات" />
+
+        <Button
             android:id="@+id/btnOperationsDone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
