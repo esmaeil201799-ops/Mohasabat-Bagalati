@@ -21,7 +21,8 @@ final class SessionManager {
         MANAGE_SETTLEMENT_DISCOUNT,
         MANAGE_ACCOUNTING,
         MANAGE_WORK_SHIFT,
-        APPROVE_BELOW_COST_SALE
+        APPROVE_BELOW_COST_SALE,
+        REVIEW_POSTING_CORRECTIONS
     }
 
     private static final long SESSION_TIMEOUT_MILLIS = 10 * 60 * 1000L;
@@ -103,7 +104,8 @@ final class SessionManager {
                     || permission == Permission.REVERSE_PAYMENT
                     || permission == Permission.POST_EXPENSE
                     || permission == Permission.POST_RETURN
-                    || permission == Permission.VIEW_FINANCIAL_REPORTS;
+                    || permission == Permission.VIEW_FINANCIAL_REPORTS
+                    || permission == Permission.REVIEW_POSTING_CORRECTIONS;
         }
         if (AppUser.ROLE_SALES.equals(role)) {
             return permission == Permission.POST_SALE
