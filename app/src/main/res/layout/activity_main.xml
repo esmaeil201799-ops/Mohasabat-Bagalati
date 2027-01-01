@@ -27,9 +27,9 @@
             android:text="محاسبة بقالتي"
             android:textSize="25sp"
             android:textStyle="bold"
-            android:textColor="@color/ui_surface"
-            android:background="@color/ui_primary_dark"
-            android:padding="20dp"
+            android:textColor="@color/ui_on_primary"
+            android:background="@drawable/bg_ui_hero"
+            android:padding="22dp"
             android:gravity="center"
             android:layout_marginBottom="8dp" />
         <TextView
@@ -63,7 +63,7 @@
                 android:textStyle="bold"
                 android:textColor="@color/ui_primary_dark"
                 android:padding="14dp"
-                android:background="@drawable/bg_ui_card"
+                android:background="@color/ui_surface"
                 android:gravity="center"
                 android:layout_marginEnd="6dp" />
             <TextView
@@ -76,7 +76,7 @@
                 android:textStyle="bold"
                 android:textColor="@color/ui_primary_dark"
                 android:padding="14dp"
-                android:background="@drawable/bg_ui_card"
+                android:background="@color/ui_surface"
                 android:gravity="center"
                 android:layout_marginStart="6dp" />
         </LinearLayout>
@@ -106,7 +106,7 @@
             android:completionThreshold="1"
             android:padding="14dp"
             android:layout_marginBottom="8dp"
-            android:background="@color/ui_surface" />
+            android:background="@drawable/bg_ui_input" />
         <EditText
             android:id="@+id/etQuantity"
             android:layout_width="match_parent"
@@ -137,7 +137,7 @@
             android:padding="14dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
-            android:background="@drawable/bg_ui_card" />
+            android:background="@color/ui_surface" />
         <Button
             android:id="@+id/btnSavePendingSale"
             android:layout_width="match_parent"
@@ -154,15 +154,15 @@
             android:layout_height="wrap_content"
             android:text="بيع نقدي"
             android:backgroundTint="@color/ui_primary"
-            android:textColor="@color/ui_surface"
+            android:textColor="@color/ui_on_primary"
             android:padding="12dp" />
         <Button
             android:id="@+id/btnCreditSale"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="بيع آجل أو جزئي"
-            android:backgroundTint="@color/ui_secondary"
-            android:textColor="@color/ui_text_primary"
+            android:backgroundTint="#E8A23A"
+            android:textColor="#202820"
             android:layout_marginBottom="18dp" />
         <TextView
             android:layout_width="match_parent"
@@ -223,8 +223,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="فحص وإقفال الفترة المحاسبية"
-            android:backgroundTint="@color/ui_secondary"
-            android:textColor="@color/ui_text_primary" />
+            android:backgroundTint="#E8A23A"
+            android:textColor="#202820" />
         <Button
             android:id="@+id/btnArchiveManagement"
             android:layout_width="match_parent"

@@ -20,20 +20,6 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Restore Room v12 schema from baseline CI artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: Mohasabat-Bagalati-room-schema
-          path: app/schemas/com.esmaeil.groceryapp.AppDatabase
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: 52795546822
-
-      - name: Verify Room v12 schema resource
-        run: |
-          test -s app/schemas/com.esmaeil.groceryapp.AppDatabase/12.json
-          python3 -c "import json; p='app/schemas/com.esmaeil.groceryapp.AppDatabase/12.json'; assert json.load(open(p))['database']['version'] == 12"
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

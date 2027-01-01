@@ -1,97 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:padding="24dp"
-    android:background="@color/ui_background"
-    android:layoutDirection="rtl">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="محاسبة بقالتي"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        android:textColor="@color/ui_primary"
-        android:layout_marginBottom="32dp"/>
-
-    <EditText
-        android:id="@+id/etUsername"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="اسم المستخدم"
-        android:inputType="text"
-        android:padding="16dp"
-        android:background="@drawable/bg_ui_card"
-        android:layout_marginBottom="16dp"/>
-
-    <EditText
-        android:id="@+id/etPassword"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="PIN (6 إلى 12 رقمًا)"
-        android:inputType="numberPassword"
-        android:padding="16dp"
-        android:background="@drawable/bg_ui_card"
-        android:layout_marginBottom="24dp"/>
-
-    <EditText
-        android:id="@+id/etPinConfirm"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="تأكيد PIN"
-        android:inputType="numberPassword"
-        android:padding="16dp"
-        android:background="@drawable/bg_ui_card"
-        android:layout_marginBottom="16dp"
-        android:visibility="gone"/>
-
-    <Button
-        android:id="@+id/btnLogin"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="تسجيل الدخول"
-        android:backgroundTint="@color/ui_primary"
-        android:textColor="#FFFFFF"
-        android:padding="12dp"
-        android:layout_marginBottom="16dp"/>
-
-    <Button
-        android:id="@+id/btnBiometric"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="الدخول ببصمة الجهاز"
-        android:visibility="gone"
-        android:layout_marginBottom="12dp"/>
-
-    <TextView
-        android:id="@+id/tvForgotPassword"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="نسيت كلمة المرور؟"
-        android:textColor="@color/ui_text_secondary"
-        android:textSize="14sp"
-        android:padding="8dp"
-        android:layout_marginBottom="12dp"/>
-
-    <TextView
-        android:id="@+id/tvAppSettings"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="إعدادات النظام الداخلية"
-        android:textColor="@color/ui_primary"
-        android:textSize="14sp"
-        android:padding="8dp"/>
-
-    <TextView
-        android:id="@+id/tvAboutApp"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="حول التطبيق"
-        android:textColor="@color/ui_text_secondary"
-        android:textSize="14sp"
-        android:padding="8dp" />
-
-</LinearLayout>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:background="@color/ui_background" android:layoutDirection="rtl"><LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:layoutDirection="rtl">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:background="@drawable/bg_ui_hero"><TextView android:layout_width="72dp" android:layout_height="72dp" android:gravity="center" android:text="م" android:textSize="40sp" android:textStyle="bold" android:textColor="@color/ui_on_primary" android:background="@drawable/bg_ui_mark"/><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="محاسبة بقالتي" android:textSize="26sp" android:textStyle="bold" android:textColor="@color/ui_on_primary" android:layout_marginTop="16dp"/><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="دفاترك أوضح. تجارتك أقوى." android:textSize="14sp" android:textColor="@color/ui_on_primary_muted" android:layout_marginTop="6dp"/></LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp" android:layout_marginTop="18dp" android:background="@drawable/bg_ui_card">
+<EditText android:id="@+id/etUsername" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="اسم المستخدم" android:inputType="text" android:padding="16dp" android:textColor="@color/ui_text_primary" android:textColorHint="@color/ui_text_secondary" android:background="@drawable/bg_ui_input" android:layout_marginBottom="12dp"/>
+<EditText android:id="@+id/etPassword" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="PIN (6 إلى 12 رقمًا)" android:inputType="numberPassword" android:padding="16dp" android:textColor="@color/ui_text_primary" android:textColorHint="@color/ui_text_secondary" android:background="@drawable/bg_ui_input" android:layout_marginBottom="12dp"/>
+<EditText android:id="@+id/etPinConfirm" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="تأكيد PIN" android:inputType="numberPassword" android:padding="16dp" android:textColor="@color/ui_text_primary" android:background="@drawable/bg_ui_input" android:layout_marginBottom="12dp" android:visibility="gone"/>
+<TextView android:id="@+id/tvDatabaseStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:textColor="@color/ui_warning_text" android:background="@color/ui_warning_bg" android:padding="12dp" android:layout_marginBottom="12dp"/>
+<Button android:id="@+id/btnLogin" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="تسجيل الدخول" android:textColor="@color/ui_on_primary" android:backgroundTint="@color/ui_primary" android:padding="14dp" android:layout_marginBottom="10dp"/>
+<Button android:id="@+id/btnBiometric" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="الدخول ببصمة الجهاز" android:visibility="gone" android:layout_marginBottom="10dp"/>
+<TextView android:id="@+id/tvForgotPassword" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="نسيت كلمة المرور؟" android:textColor="@color/ui_primary" android:textSize="14sp" android:padding="8dp" android:layout_gravity="center"/></LinearLayout>
+<TextView android:id="@+id/tvAppSettings" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="إعدادات النظام الداخلية" android:textColor="@color/ui_text_secondary" android:textSize="14sp" android:padding="8dp" android:layout_marginTop="8dp"/>
+<TextView android:id="@+id/tvAboutApp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="حول التطبيق" android:textColor="@color/ui_text_secondary" android:textSize="14sp" android:padding="8dp"/></LinearLayout></ScrollView>

@@ -4,4 +4,6 @@
 <color name="ui_background">#F3F6F4</color><color name="ui_surface">#FFFFFF</color><color name="ui_surface_variant">#E8EFEB</color>
 <color name="ui_text_primary">#172923</color><color name="ui_text_secondary">#52645D</color><color name="ui_outline">#CBD8D1</color>
 <color name="ui_success_bg">#E3F2E9</color><color name="ui_warning_bg">#FFF2D9</color><color name="ui_warning_text">#795015</color>
+<color name="ui_on_primary">#FFFFFF</color>
+<color name="ui_on_primary_muted">#D7E9E1</color>
 </resources>
