@@ -1562,7 +1562,7 @@ public class RoomPersistenceTest {
             Invoice purchase = new PurchaseService(database).postPurchase(
                     supplier.partnerId,
                     Collections.singletonList(new PurchaseService.PurchaseLine(
-                            "voucher-snapshot-purchase-item", 2)),
+                            "voucher-snapshot-purchase-item", 2, 100)),
                     0, 0, MoneyCurrency.YER, "voucher-snapshot-purchase");
             PartnerBalanceSnapshot purchaseSnapshot = new PartnerBalanceService(database)
                     .getSnapshotAtEntry(supplier.partnerId, purchase.journalEntryId);
