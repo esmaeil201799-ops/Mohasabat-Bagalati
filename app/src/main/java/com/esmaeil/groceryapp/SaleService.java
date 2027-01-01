@@ -201,6 +201,8 @@ public final class SaleService {
                     database.erpDao().insertPartner(partner);
                 }
                 partnerId = partner.partnerId;
+                new CustomerCreditLimitService(database)
+                        .assertCanExtendCredit(partnerId, currencyCode, due);
             }
 
             CashBox cashBox = amountPaid == 0 ? null
