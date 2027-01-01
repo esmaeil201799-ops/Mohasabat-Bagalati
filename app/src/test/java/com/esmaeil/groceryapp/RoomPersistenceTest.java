@@ -320,9 +320,15 @@ public class RoomPersistenceTest {
         }
         metadata.put("tableCounts", counts);
         BackupManifestValidator.validate(metadata);
+        byte[] metadataBytes = metadata.toString().getBytes(StandardCharsets.UTF_8);
+        assertTrue("metadata.json must be UTF-8 JSON without a BOM",
+                metadataBytes.length > 0 && (metadataBytes[0] & 0xff) == '{');
+        JSONObject metadataRoundTrip = new JSONObject(
+                new String(metadataBytes, StandardCharsets.UTF_8));
+        BackupManifestValidator.validate(metadataRoundTrip);
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(zipFile))) {
             zip.putNextEntry(new ZipEntry("metadata.json"));
-            zip.write(metadata.toString().getBytes(StandardCharsets.UTF_8));
+            zip.write(metadataBytes);
             zip.closeEntry();
             zip.putNextEntry(new ZipEntry("database.sqlite"));
             try (InputStream input = new java.io.FileInputStream(sourceFile)) {
