@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 public final class AccountBalancesActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private AppDatabase database;
+    private volatile boolean destroyed;
     private LinearLayout table;
     private TextView status;
     private TextView totals;
@@ -36,7 +37,6 @@ public final class AccountBalancesActivity extends AppCompatActivity {
             finish();
             return;
         }
-        database = AppDatabase.open(getApplicationContext());
         buildScreen();
         loadBalances();
     }
@@ -102,15 +102,33 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
     private void loadBalances() {
         databaseExecutor.execute(() -> {
+            AppDatabase opened = null;
             try {
-                SessionManager.require(database, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
-                List<AccountBalanceRow> rows = database.accountDao().getPostedAccountBalances();
-                runOnUiThread(() -> render(rows));
+                opened = AppDatabase.open(getApplicationContext());
+                if (destroyed) {
+                    opened.close();
+                    return;
+                }
+                database = opened;
+                SessionManager.require(opened, SessionManager.Permission.VIEW_FINANCIAL_REPORTS);
+                List<AccountBalanceRow> rows = opened.accountDao().getPostedAccountBalances();
+                if (!destroyed) {
+                    runOnUiThread(() -> {
+                        if (!destroyed && !isFinishing() && !isDestroyed()) render(rows);
+                    });
+                }
             } catch (RuntimeException exception) {
-                runOnUiThread(() -> {
-                    status.setText("تعذر تحميل دفتر الأستاذ: " + safeMessage(exception));
-                    Toast.makeText(this, "تحقق من صلاحية عرض التقارير المالية", Toast.LENGTH_LONG).show();
-                });
+                if (opened != null && database != opened) {
+                    try { opened.close(); } catch (RuntimeException ignored) { }
+                }
+                if (!destroyed) {
+                    runOnUiThread(() -> {
+                        if (destroyed || isFinishing() || isDestroyed()) return;
+                        status.setText("تعذر تحميل دفتر الأستاذ: " + safeMessage(exception));
+                        Toast.makeText(this, "تحقق من صلاحية عرض التقارير المالية",
+                                Toast.LENGTH_LONG).show();
+                    });
+                }
             }
         });
     }
@@ -245,7 +263,12 @@ public final class AccountBalancesActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (database != null) databaseExecutor.execute(database::close);
+        destroyed = true;
+        databaseExecutor.execute(() -> {
+            if (database != null) {
+                try { database.close(); } finally { database = null; }
+            }
+        });
         databaseExecutor.shutdown();
         super.onDestroy();
     }
